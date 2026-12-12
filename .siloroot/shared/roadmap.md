@@ -2,6 +2,7 @@
 type: roadmap
 status: 사용 중
 created: 2026-12-12
+related: [shared/requirements/study-to-draft.md]
 ---
 
 # 로드맵
@@ -19,8 +20,9 @@ created: 2026-12-12
 
 곧 시작한다.
 
-| 기능 | 아이디어 |
+| 기능 | 관련 문서 |
 | --- | --- |
+| SiloRoot 공부 노트를 다시 읽고 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` |
 
 ## 나중
 
