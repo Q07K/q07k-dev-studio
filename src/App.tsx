@@ -13,7 +13,6 @@ import {
   FileText,
   Files,
   FolderOpen,
-  HardDrive,
   History,
   NotebookPen,
   PanelLeft,
@@ -27,6 +26,7 @@ import {
   SquareTerminal,
   Tag,
   Timer,
+  Trash2,
   Undo2,
   X,
 } from "lucide-react";
@@ -83,6 +83,79 @@ const uid = () => crypto.randomUUID();
 const byTime = (a: { time: number }, b: { time: number }) => b.time - a.time;
 const statuses = ["검증 전", "부분", "통과"];
 
+function DeleteDraftDialog({
+  draft,
+  cancel,
+  confirm,
+}: {
+  draft: Draft;
+  cancel: () => void;
+  confirm: () => Promise<void>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    cancelButton.current?.focus();
+    return () => el.close();
+  }, []);
+  async function submit() {
+    setDeleting(true);
+    setError("");
+    try {
+      await confirm();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setDeleting(false);
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="deleteDialog"
+      aria-labelledby="delete-title"
+      aria-describedby="delete-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!deleting) cancel();
+      }}
+    >
+      <h2 id="delete-title">원고를 삭제할까요?</h2>
+      <div id="delete-description">
+        <strong>{draft.title.trim() || "제목 없는 글"}</strong>
+        <small>
+          {when(draft.time)} 수정 · {draft.body.length.toLocaleString()}자
+        </small>
+        <p>
+          원고를 저장 폴더 안의 <code>trash</code> 폴더로 옮겨요. 참고 노트와
+          공부 기록은 그대로 남아요.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="red">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <Button
+          ref={cancelButton}
+          variant="outline"
+          disabled={deleting}
+          onClick={cancel}
+        >
+          취소
+        </Button>
+        <Button variant="primary" disabled={deleting} onClick={submit}>
+          {deleting ? "삭제 중…" : "삭제"}
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
 export function initialize(ws: Workspace) {
   const file = ws.documents.find((f) => f.name === "studio.json");
   const journal = file ? loadJournal(file.text) : empty();
@@ -122,6 +195,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     [reveal, setReveal] = useState(false),
     [just, setJust] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Draft | null>(null);
   const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const [activity, setActivity] = useState(false);
   const search = useRef<HTMLInputElement>(null),
@@ -141,7 +215,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     k = own ? "own" : key;
   const body = journal.scratch[k] || "";
   const previous = journal.history.find((e) => promptKey(e.prompt) === key);
-  const active = drafts.find((d) => d.id === id) ?? route.blank,
+  const savedDraft = drafts.find((d) => d.id === id),
+    active = savedDraft ?? route.blank,
     note = notes.find((n) => n.id === id);
   const pinned = journal.pins.some((p) => promptKey(p) === key);
   const visibleRefs = notes.filter((n) => current.refs.includes(n.id));
@@ -209,9 +284,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   function back() {
     change(history.current.pop() || { view: "home" });
   }
-  function openSettings(page: SettingsPage, trigger: HTMLButtonElement) {
+  function openSettings(trigger: HTMLButtonElement) {
     settingsTrigger.current = trigger;
-    setSettings(page);
+    setSettings("profile");
     void queue.flush();
   }
   function exitSettings() {
@@ -250,6 +325,24 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     queue.put(d.id + ".md", draftText(d));
     setDrafts((old) => [d, ...old.filter((x) => x.id !== d.id)]);
     update({ lastDraft: d.id, writing: true }, "원고 작성");
+  }
+  async function deleteDraft(draft: Draft) {
+    await queue.deleteDraft(draft.id, (name, revision) =>
+      invoke<void>("delete_draft", { name, revision }),
+    );
+    setDrafts((old) => old.filter((d) => d.id !== draft.id));
+    history.current = history.current.filter(
+      (r) => r.view !== "edit" || r.id !== draft.id,
+    );
+    if (state.current.lastDraft === draft.id) {
+      update({ lastDraft: null, writing: false });
+      void queue.flush();
+    }
+    if (view === "edit") {
+      if (history.current.at(-1)?.view === "drafts") history.current.pop();
+      change({ view: "drafts" });
+    }
+    setDeleteTarget(null);
   }
   function create(title = "", content = "", refs: string[] = []) {
     const d = { title, body: content, refs, time: Date.now(), id: uid() };
@@ -331,6 +424,10 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       if (e.isComposing || e.keyCode === 229) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (deleteTarget) {
+        if (mod && ["s", "k", "b"].includes(key)) e.preventDefault();
+        return;
+      }
       if (mod && key === "s") {
         e.preventDefault();
         void queue.flush();
@@ -390,22 +487,29 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     return (
       <div className="cards">
         {items.map((d, i) => (
-          <button
-            key={d.id}
-            className="draft"
-            onClick={() => go("edit", { id: d.id })}
-          >
-            <span className={"book cover" + (i % 3)} />
-            <span className="words">
-              <strong>{d.title || "제목 없는 글"}</strong>
-              <small>
-                {when(d.time)} 수정 ·{" "}
-                {d.refs.length
-                  ? "참고 노트 " + d.refs.length + "개"
-                  : d.body.length + "자"}
-              </small>
-            </span>
-          </button>
+          <div className="draftCard" key={d.id}>
+            <button className="draft" onClick={() => go("edit", { id: d.id })}>
+              <span className={"book cover" + (i % 3)} />
+              <span className="words">
+                <strong>{d.title || "제목 없는 글"}</strong>
+                <small>
+                  {when(d.time)} 수정 ·{" "}
+                  {d.refs.length
+                    ? "참고 노트 " + d.refs.length + "개"
+                    : d.body.length + "자"}
+                </small>
+              </span>
+            </button>
+            <Button
+              size="icon"
+              className="deleteDraft"
+              title="원고 삭제"
+              aria-label={(d.title.trim() || "제목 없는 글") + " 원고 삭제"}
+              onClick={() => setDeleteTarget(d)}
+            >
+              <Trash2 />
+            </Button>
+          </div>
         ))}
         {!items.length && (
           <button className="newCard" onClick={() => create()}>
@@ -772,16 +876,12 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             )}
           </nav>
           <div className="railFoot">
-            <button onClick={(e) => openSettings("library", e.currentTarget)}>
-              <HardDrive />
-              SiloRoot <span className={notes.length ? "online" : "off"} />
-            </button>
             <button onClick={() => go("history")}>
               <Timer />
               학습 활동<small>{Object.keys(journal.days).length}일</small>
             </button>
             <hr />
-            <button onClick={(e) => openSettings("profile", e.currentTarget)}>
+            <button onClick={(e) => openSettings(e.currentTarget)}>
               <Settings />
               설정 및 프로필
               <ChevronRight className="ml-auto" />
@@ -861,6 +961,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                 draft={active}
                 notes={notes}
                 update={writeDraft}
+                onDelete={
+                  savedDraft ? () => setDeleteTarget(savedDraft) : undefined
+                }
               />
             )}
             {view === "history" && (
@@ -1039,6 +1142,13 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           </Suspense>
         </main>
       </div>
+      {deleteTarget && (
+        <DeleteDraftDialog
+          draft={deleteTarget}
+          cancel={() => setDeleteTarget(null)}
+          confirm={() => deleteDraft(deleteTarget)}
+        />
+      )}
     </div>
   );
 }

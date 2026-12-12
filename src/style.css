@@ -196,20 +196,8 @@ main[hidden] {
 .loading .brand {
   margin-bottom: 16px;
 }
-.rail button > small,
-.online,
-.off {
+.rail button > small {
   margin-left: auto;
-}
-.online,
-.off {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #24916d;
-}
-.off {
-  background: var(--quiet);
 }
 .rail nav,
 .railFoot,
@@ -718,6 +706,57 @@ main .notice {
 .newCard:hover,
 .draft:hover {
   border-color: var(--accent);
+}
+.draftCard {
+  position: relative;
+}
+.draftCard .draft {
+  width: 100%;
+  height: 100%;
+  padding-right: 46px;
+}
+.draftCard .deleteDraft {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  transform: translateY(-50%);
+}
+.deleteDraft {
+  color: var(--quiet);
+}
+.deleteDraft:is(:hover, :focus-visible) {
+  color: light-dark(#b72f23, #ff9a91);
+  background: light-dark(#fff0ee, #4a2927);
+}
+.deleteDialog {
+  margin: auto;
+  width: min(400px, 90vw);
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 12px 48px var(--shadow);
+}
+.deleteDialog::backdrop {
+  background: #17121066;
+}
+.deleteDialog strong {
+  display: block;
+  max-height: 6em;
+  overflow: auto;
+  margin-top: 16px;
+}
+.deleteDialog p {
+  font-size: 14px;
+  margin-top: 12px;
+}
+.deleteDialog .actions {
+  margin-top: 22px;
+  justify-content: flex-end;
+}
+.deleteDialog .actions button:last-child {
+  background: #b72f23;
 }
 .book {
   position: relative;

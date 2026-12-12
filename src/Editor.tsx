@@ -24,6 +24,7 @@ import {
   Quote,
   Undo2,
   Redo2,
+  Trash2,
 } from "lucide-react";
 import { undo, redo } from "@codemirror/commands";
 import type { Draft, Note } from "./model";
@@ -56,10 +57,12 @@ export function Editor({
   draft,
   notes,
   update,
+  onDelete,
 }: {
   draft: Draft;
   notes: Note[];
   update: (d: Draft) => void;
+  onDelete?: () => void;
 }) {
   const [mode, setMode] = useState<(typeof modes)[number]>("작성");
   const [refs, setRefs] = useState(false),
@@ -103,7 +106,7 @@ export function Editor({
           <BookOpen />
           참고 노트 {draft.refs.length}
         </Button>
-        <div className="modes">
+        <div className="modes ml-auto">
           {modes.map((m, i) => {
             const Icon = [PenLine, Columns2, Eye][i];
             return (
@@ -122,6 +125,17 @@ export function Editor({
             );
           })}
         </div>
+        {onDelete && (
+          <Button
+            size="icon"
+            className="deleteDraft"
+            title="원고 삭제"
+            aria-label="원고 삭제"
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        )}
       </div>
       <div className={"editGrid " + (refs || mode === "나란히" ? "split" : "")}>
         {refs && (

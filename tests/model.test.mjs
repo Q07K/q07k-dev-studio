@@ -107,3 +107,55 @@ test("failed save keeps pending content for retry", async () => {
   assert.equal(await queue.flush(), true);
   assert.equal(saved, "안전하게");
 });
+test("draft deletion waits for autosave and uses the latest revision", async () => {
+  const calls = [];
+  let release;
+  const q = new SaveQueue(
+    [],
+    async (_, text) => {
+      if (text === "first")
+        await new Promise((done) => {
+          release = done;
+        });
+      return text;
+    },
+    () => {},
+  );
+  q.put("one.md", "first");
+  const saving = q.flush();
+  q.put("one.md", "latest");
+  const remove = async (...args) => {
+    calls.push(args);
+  };
+  const deleting = q.deleteDraft("one", remove);
+  assert.equal(calls.length, 0);
+  release();
+  await Promise.all([saving, deleting]);
+  await assert.rejects(q.deleteDraft("one", remove));
+  assert.deepEqual(calls, [["one.md", "latest"]]);
+  assert.deepEqual(q.unsaved(), {});
+});
+test("failed saves block deletion and a failed move can be retried", async () => {
+  let fail = true;
+  const q = new SaveQueue(
+    [],
+    async () => {
+      if (fail) throw Error("busy");
+      return "rev";
+    },
+    () => {},
+  );
+  q.put("one.md", "unsaved");
+  await assert.rejects(q.deleteDraft("one", assert.fail), /저장하지 못한/);
+  assert.deepEqual(q.unsaved(), { "one.md": "unsaved" });
+  fail = false;
+  await assert.rejects(
+    q.deleteDraft("one", async () => {
+      throw Error("locked");
+    }),
+    /locked/,
+  );
+  await q.deleteDraft("one", async (_, revision) =>
+    assert.equal(revision, "rev"),
+  );
+});

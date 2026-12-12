@@ -33,6 +33,7 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 | PC마다 공부 기록이 다를 때 | 각 PC에서 그 기기의 SiloRoot 공부 폴더를 선택해 사용 |
 | 자료를 다시 볼 때 | 기존 노트의 질문과 이해도를 보고 글감을 선택 |
 | 원고를 쓸 때 | Notion이나 Obsidian처럼 서식을 보며 편집하고 Markdown 파일로 보관 |
+| 원고를 정리할 때 | 참고 노트와 공부 기록을 유지하며 선택한 원고만 삭제 |
 | 다른 운영체제를 쓸 때 | Windows와 향후 macOS에서 같은 방식으로 작업 |
 
 ### 첫 버전 범위
@@ -71,4 +72,5 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 - 첫 답, 이전 답 가리기, 초안 전환, 여러 노트 연결, 검색과 다시 열기를 화면 테스트로 확인
 - 2026-12-13 Windows 실행 파일 재시작 후 질문 입력 모드와 노트 연결 유지 확인
 - 빈 편집창을 원고 수에서 제외하고 첫 입력 뒤 다시 열리는지 별도 화면 테스트로 확인
+- 2026-12-13 원고 카드와 편집 화면에서 삭제 및 취소, 파일 변경 충돌 시 삭제 중단과 재시작 후 목록을 모의 작업 공간에서 확인
 - 실제 업무 사례로 글 한 편을 쓰고 며칠 뒤 복귀하는 경험은 확인 전

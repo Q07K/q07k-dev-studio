@@ -244,6 +244,18 @@ export class SaveQueue {
   unsaved() {
     return Object.fromEntries(this.pending);
   }
+  async deleteDraft(
+    id: string,
+    remove: (name: string, revision: string) => Promise<void>,
+  ) {
+    const name = id + ".md";
+    if (!(await this.flush()))
+      throw new Error("저장하지 못한 변경 사항이 있어 삭제를 중단했어요.");
+    const revision = this.versions.get(name);
+    if (!revision) throw new Error("저장된 원고를 찾을 수 없어요.");
+    await remove(name, revision);
+    this.versions.delete(name);
+  }
   async flush(): Promise<boolean> {
     clearTimeout(this.timer);
     if (this.active) {

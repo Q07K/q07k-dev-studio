@@ -50,11 +50,13 @@ fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+fn draft_name(name: &str) -> bool {
+    name.strip_suffix(".md")
+        .is_some_and(|stem| Uuid::parse_str(stem).is_ok_and(|id| id.to_string() == stem))
+}
+
 fn allowed(name: &str) -> bool {
-    name == "studio.json"
-        || name
-            .strip_suffix(".md")
-            .is_some_and(|stem| Uuid::parse_str(stem).is_ok_and(|id| id.to_string() == stem))
+    name == "studio.json" || draft_name(name)
 }
 
 fn save(root: &Path, name: &str, revision: Option<&str>, text: &str) -> Result<String> {
@@ -88,6 +90,35 @@ fn save_document(
 ) -> Result<String> {
     let _guard = storage.1.lock().map_err(message)?;
     save(&storage.0, &name, revision.as_deref(), &text)
+}
+
+fn move_to_trash(root: &Path, name: &str, revision: &str) -> Result<()> {
+    if !draft_name(name) {
+        return Err("삭제할 원고를 확인하세요.".into());
+    }
+    let path = root.join(name);
+    if !path.symlink_metadata().map_err(message)?.is_file() {
+        return Err("일반 원고 파일만 삭제할 수 있습니다.".into());
+    }
+    if hash(&fs::read(&path).map_err(message)?) != revision {
+        return Err("다른 곳에서 원고가 변경됐습니다. 앱을 다시 열어 내용을 확인해 주세요.".into());
+    }
+    let trash = root.join("trash");
+    fs::create_dir_all(&trash).map_err(message)?;
+    // Keep the original filename even if a restored draft is deleted again.
+    let folder = trash.join(Uuid::new_v4().to_string());
+    fs::create_dir(&folder).map_err(message)?;
+    if let Err(error) = fs::rename(path, folder.join(name)) {
+        let _ = fs::remove_dir(folder);
+        return Err(message(error));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_draft(storage: State<'_, Storage>, name: String, revision: String) -> Result<()> {
+    let _guard = storage.1.lock().map_err(message)?;
+    move_to_trash(&storage.0, &name, &revision)
 }
 
 fn recover(root: &Path, files: std::collections::BTreeMap<String, String>) -> Result<()> {
@@ -278,6 +309,7 @@ pub fn run() {
             load_workspace,
             read_library,
             save_document,
+            delete_draft,
             save_recovery,
             open_folder
         ])
@@ -305,6 +337,40 @@ mod tests {
             "이전"
         );
         assert_eq!(fs::read_to_string(root.join(&file)).unwrap(), "수정");
+    }
+    #[test]
+    fn delete_only_moves_the_confirmed_draft_and_keeps_restored_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let file = format!("{}.md", Uuid::new_v4());
+        let other = format!("{}.md", Uuid::new_v4());
+        let revision = save(root, &file, None, "원고").unwrap();
+        save(root, &other, None, "다른 원고").unwrap();
+        let journal = save(root, "studio.json", None, "기록").unwrap();
+        for bad in ["studio.json", "library.json", "../x.md", "notes.md"] {
+            assert!(move_to_trash(root, bad, &journal).is_err());
+        }
+        let latest = save(root, &file, Some(&revision), "최종 수정").unwrap();
+        assert!(move_to_trash(root, &file, &revision).is_err());
+        assert!(!root.join("trash").exists());
+        move_to_trash(root, &file, &latest).unwrap();
+        assert!(!root.join(&file).exists());
+        assert!(move_to_trash(root, &file, &latest).is_err());
+        assert!(save(root, &file, Some(&latest), "늦은 저장").is_err());
+        let restored = save(root, &file, None, "복원 후 수정").unwrap();
+        move_to_trash(root, &file, &restored).unwrap();
+        let versions: Vec<_> = fs::read_dir(root.join("trash"))
+            .unwrap()
+            .map(|entry| fs::read_to_string(entry.unwrap().path().join(&file)).unwrap())
+            .collect();
+        assert_eq!(versions.len(), 2);
+        assert!(versions.iter().any(|text| text == "최종 수정"));
+        assert!(versions.iter().any(|text| text == "복원 후 수정"));
+        assert_eq!(fs::read_to_string(root.join(other)).unwrap(), "다른 원고");
+        assert_eq!(
+            fs::read_to_string(root.join("studio.json")).unwrap(),
+            "기록"
+        );
     }
     #[test]
     fn recovery_never_replaces_a_modified_file() {
