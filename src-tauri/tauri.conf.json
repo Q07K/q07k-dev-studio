@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tech Studio",
+  "productName": "Q07K.dev Studio",
   "version": "0.1.0",
   "identifier": "dev.q07k.techstudio",
   "build": {
@@ -12,7 +12,8 @@
   "app": {
     "windows": [
       {
-        "title": "Tech Studio",
+        "title": "Q07K.dev Studio",
+        "decorations": false,
         "width": 1240,
         "height": 860,
         "minWidth": 760,
@@ -31,7 +32,11 @@
           ],
           "permissions": [
             "core:default",
-            "core:window:allow-destroy"
+            "core:window:allow-destroy",
+            "core:window:allow-close",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-start-dragging"
           ]
         }
       ]

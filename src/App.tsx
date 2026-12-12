@@ -8,7 +8,6 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  Command,
   CornerDownLeft,
   Ellipsis,
   FileText,
@@ -30,7 +29,8 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { Button, Group, Head } from "./ui";
+import { Button, Group, Head, StudioBrand } from "./ui";
+import { WindowBar } from "./WindowBar";
 import { Artwork } from "./Artwork";
 import {
   type Workspace,
@@ -613,13 +613,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     <div className={"shell " + (closed ? "collapsed" : "")}>
       {!closed && (
         <aside className="rail">
-          <button className="identity" onClick={() => go("home")}>
-            <span className="logo">
-              <Command />
-            </span>
-            <span>
-              Tech Studio<small>개인 작업 공간</small>
-            </span>
+          <button className="brand-home" aria-label="Q07K.dev Studio 홈" onClick={() => go("home")}>
+            <StudioBrand />
           </button>
           <nav>
             <h4>메뉴</h4>
@@ -722,7 +717,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         </aside>
       )}
       <div className="sheet">
-        <header className="bar">
+        <WindowBar>
           <Button
             size="icon"
             aria-label="사이드바 전환"
@@ -763,14 +758,17 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           {view !== "edit" && (
             <Button
               className="compose"
+              aria-label="새 글 쓰기"
+              title="새 글 쓰기"
               onClick={() => create()}
               variant="primary"
               size="sm"
             >
-              <PenLine />새 글 쓰기
+              <PenLine />
+              <span>새 글 쓰기</span>
             </Button>
           )}
-        </header>
+        </WindowBar>
         {fails && (
           <div className="notice red" role="alert">
             {status}

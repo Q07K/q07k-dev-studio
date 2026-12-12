@@ -5,6 +5,16 @@ import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { ChevronRight } from "lucide-react";
 
+export function StudioBrand() {
+  return (
+    <span className="brand" lang="en">
+      <img src="/avatar.png" width="40" height="40" alt="" />
+      <span>Q07K<span className="brand-domain">.dev</span></span>
+      <span className="brand-product">Studio</span>
+    </span>
+  );
+}
+
 const buttons = cva(
   "inline-flex items-center justify-center shrink-0 gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-default",
   {

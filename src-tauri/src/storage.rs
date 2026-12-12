@@ -282,7 +282,7 @@ pub fn run() {
             open_folder
         ])
         .run(tauri::generate_context!())
-        .expect("Tech Studio 실행 실패");
+        .expect("Q07K.dev Studio 실행 실패");
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
-# Tech Studio
+# Q07K.dev Studio
 
 공부한 내용을 기억에서 꺼내 내 말로 설명하고, 근거를 찾아 기술 글로 이어 쓰는 Windows 데스크톱 앱입니다. Rust와 Tauri 2로 파일을 관리하고 React와 TypeScript로 화면을 구성합니다.
 
 ## 첫 기록 남기기
 
-1. Windows x64에서 `Tech Studio.exe`를 열거나 설치 파일을 실행합니다. WebView2 런타임이 필요합니다.
+1. Windows x64에서 `Q07K.dev Studio.exe`를 열거나 설치 파일을 실행합니다. WebView2 런타임이 필요합니다.
 2. 기본 공부 폴더는 `%USERPROFILE%\siloroot-home\study`입니다. 다른 위치에 있다면 사이드바 아래 **SiloRoot → 폴더 선택**에서 공부 폴더를 지정하세요. YAML 머리말에 `type: study`가 있는 UTF-8 Markdown 파일을 읽습니다.
 3. 홈에서 **오늘의 질문**에 기억나는 답이나 막힌 지점을 한 줄 적고 Enter로 기록합니다. **내 질문 적기**로 직접 시작해도 됩니다. 질문은 앱에 포함된 예시와 노트의 질문, 제목에서 가져옵니다.
 4. 시간이 부족하면 **오늘은 여기까지**를 누르세요. **공부 기록**에서 이전 답을 다시 볼 수 있습니다.

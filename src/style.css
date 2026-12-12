@@ -20,6 +20,7 @@
   --soft: light-dark(#fff0e7, #49342e);
   --tint: light-dark(#fff5ec, #352621);
   --shadow: light-dark(#36231215, #0006);
+  --titlebar-height: 54px;
   color: var(--ink);
   background: var(--panel);
   font:
@@ -103,7 +104,8 @@ small {
 .rail {
   display: flex;
   flex-direction: column;
-  padding: 10px;
+  padding: 0 10px 10px;
+  border-right: 1px solid var(--line);
   min-height: 0;
   overflow: auto;
   gap: 6px;
@@ -139,18 +141,58 @@ small {
   margin-top: 1px;
   font-size: 12.5px;
 }
-.logo,
+.rail .brand-home {
+  container-type: inline-size;
+  padding: 0 6px;
+  min-height: var(--titlebar-height);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -0.055em;
+}
+.brand-home .brand {
+  font-size: clamp(17px, 10.4cqi, 23px);
+}
+.brand img {
+  width: 1.67em;
+  height: 1.67em;
+  margin-right: 0.33em;
+  object-fit: contain;
+}
+.brand-domain {
+  color: var(--accent);
+}
+.brand-product {
+  display: inline-flex;
+  align-items: center;
+  color: var(--sub);
+  font-size: 0.76em;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+}
+.brand-product::before {
+  content: "";
+  width: 1px;
+  height: 1.06em;
+  background: var(--quiet);
+  opacity: 0.54;
+  transform: skewX(-16deg);
+  margin-inline: 0.64em;
+}
+.loading .brand {
+  margin-bottom: 16px;
+}
 .user img {
-  display: grid;
-  place-items: center;
-  flex: none;
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: var(--ink);
-  color: var(--bg);
-}
-.user img {
+  flex: none;
   background: var(--soft);
   object-fit: contain;
 }
@@ -246,15 +288,7 @@ small {
   min-height: 0;
   min-width: 0;
   background: var(--bg);
-  margin: 8px 8px 8px 0;
-  border-radius: 14px;
-  box-shadow:
-    0 0 0 1px var(--shadow),
-    0 1px 4px var(--shadow);
   overflow: hidden;
-}
-.collapsed .sheet {
-  margin-left: 8px;
 }
 .bar,
 .actions,
@@ -278,10 +312,63 @@ small {
   gap: 10px;
 }
 .bar {
-  padding: 0 clamp(16px, 2vw, 30px);
-  min-height: 68px;
+  padding-left: clamp(16px, 2vw, 30px);
+  min-height: var(--titlebar-height);
+  margin-bottom: 2px;
   font-size: 14px;
   white-space: nowrap;
+  user-select: none;
+  /* Native WebView2 caption hit testing. Tauri handles older runtimes. */
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.bar :is(button, .search, .window-controls) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.bar:not(:has(.window-controls)) {
+  padding-right: clamp(16px, 2vw, 30px);
+}
+.window-controls {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+.window-controls:only-child {
+  margin-left: auto;
+}
+.window-controls:not(:only-child)::before {
+  content: "";
+  align-self: center;
+  width: 1px;
+  height: 16px;
+  margin-inline: 4px 6px;
+  background: var(--line);
+}
+.window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  color: var(--sub);
+  outline-offset: -4px;
+}
+.window-controls button:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.window-controls button:active {
+  background: var(--line);
+}
+.window-controls .window-close:hover {
+  color: white;
+  background: #c42b1c;
+}
+.window-controls svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  fill: none;
 }
 .bar b {
   font-weight: 520;
@@ -298,6 +385,11 @@ small {
 }
 .bar .compose {
   margin-left: 1px;
+}
+.bar .compose,
+.bar .search {
+  min-height: 30px;
+  border-radius: 7px;
 }
 .search,
 .field {
@@ -963,16 +1055,32 @@ main.editing {
 .preview .prose {
   font-size: 18px;
 }
-@media (max-width: 970px) {
+@media (max-width: 1060px) {
   .bar {
     gap: 6px;
-    padding-inline: 14px;
-    min-height: 60px;
+    padding-left: 14px;
   }
   .bar kbd,
   .crumb {
     display: none;
   }
+  .window-controls button {
+    width: 39px;
+  }
+}
+@media (max-width: 900px) {
+  .bar .compose {
+    width: 34px;
+    padding: 0;
+  }
+  .bar .compose span {
+    display: none;
+  }
+  .bar .search {
+    width: 150px;
+  }
+}
+@media (max-width: 970px) {
   .lead {
     width: 64%;
     min-height: 135px;
