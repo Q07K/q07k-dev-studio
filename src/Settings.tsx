@@ -1,0 +1,184 @@
+import {
+  ArrowLeft,
+  CircleUserRound,
+  FolderOpen,
+  HardDrive,
+  Keyboard,
+  RefreshCw,
+  Server,
+} from "lucide-react";
+import type { Library } from "./model";
+import { Button, Head, StudioBrand } from "./ui";
+
+const pages = {
+  profile: { title: "내 프로필", icon: CircleUserRound },
+  shortcuts: { title: "키보드 단축키", icon: Keyboard },
+  library: { title: "SiloRoot 연결", icon: Server },
+  storage: { title: "저장 공간", icon: HardDrive },
+};
+export type SettingsPage = keyof typeof pages;
+
+export function SettingsSidebar({
+  page,
+  select,
+  onExit,
+}: {
+  page: SettingsPage;
+  select: (page: SettingsPage) => void;
+  onExit: () => void;
+}) {
+  function item(id: SettingsPage) {
+    const { title, icon: Icon } = pages[id];
+    return (
+      <button
+        className={page === id ? "selected" : ""}
+        aria-current={page === id ? "page" : undefined}
+        onClick={() => select(id)}
+      >
+        <Icon />
+        {title}
+      </button>
+    );
+  }
+  return (
+    <aside className="rail">
+      <button
+        className="brand-home"
+        aria-label="Q07K.dev Studio 작업실"
+        onClick={onExit}
+      >
+        <StudioBrand />
+      </button>
+      <nav aria-label="설정 및 프로필">
+        <button
+          autoFocus
+          className="settingsBack"
+          onClick={onExit}
+          aria-keyshortcuts="Escape"
+        >
+          <ArrowLeft />
+          작업실로 돌아가기
+          <kbd aria-hidden="true">Esc</kbd>
+        </button>
+        <h4>개인 설정</h4>
+        {item("profile")}
+        {item("shortcuts")}
+        <h4>데이터 관리</h4>
+        {item("library")}
+        {item("storage")}
+      </nav>
+    </aside>
+  );
+}
+
+const shortcuts = [
+  ["노트와 원고 검색", "Ctrl + K"],
+  ["지금 저장", "Ctrl + S"],
+  ["작업실 사이드바 전환 (편집기 밖)", "Ctrl + B"],
+  ["홈에서 한 줄 기록", "Enter"],
+  ["홈에서 줄바꿈", "Shift + Enter"],
+  ["설정에서 작업실로 돌아가기", "Esc"],
+];
+
+export function SettingsPanel({
+  page,
+  library,
+  path,
+  busy,
+  reload,
+  openFolder,
+}: {
+  page: SettingsPage;
+  library: Library;
+  path: string;
+  busy: boolean;
+  reload: (pick: boolean) => void;
+  openFolder: () => void;
+}) {
+  return (
+    <main key={page}>
+      <section className="settings">
+        <Head title={pages[page].title} />
+        {page === "profile" && (
+          <>
+            <p>이 PC에서 사용하는 로컬 프로필입니다.</p>
+            <dl>
+              <div>
+                <dt>이름</dt>
+                <dd>Q07K</dd>
+              </div>
+              <div>
+                <dt>프로필 유형</dt>
+                <dd>로컬 프로필</dd>
+              </div>
+            </dl>
+          </>
+        )}
+        {page === "shortcuts" && (
+          <dl>
+            {shortcuts.map(([action, keys]) => (
+              <div key={keys}>
+                <dt>{action}</dt>
+                <dd>
+                  <kbd>{keys}</kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {page === "library" && (
+          <>
+            <p>연결한 공부 폴더의 Markdown 노트를 읽기 전용으로 불러옵니다.</p>
+            <h3>공부 폴더</h3>
+            <p>{library.folder}</p>
+            <small role="status">
+              공부 노트 {library.notes.length}개 · 읽지 못한 파일{" "}
+              {library.skipped}개
+            </small>
+            <div className="actions">
+              <Button
+                disabled={busy}
+                variant="outline"
+                onClick={() => reload(true)}
+              >
+                <FolderOpen />
+                폴더 선택
+              </Button>
+              <Button disabled={busy} onClick={() => reload(false)}>
+                <RefreshCw />
+                {busy ? "읽는 중" : "새로고침"}
+              </Button>
+            </div>
+          </>
+        )}
+        {page === "storage" && (
+          <>
+            <p>원고와 공부 기록은 이 PC에 자동으로 저장됩니다.</p>
+            <h3>내 원고와 공부 기록</h3>
+            <p>{path}</p>
+            <div>
+              <Button variant="outline" onClick={openFolder}>
+                <FolderOpen />
+                저장 폴더 열기
+              </Button>
+            </div>
+            <dl>
+              <div>
+                <dt>원고</dt>
+                <dd>Markdown 파일</dd>
+              </div>
+              <div>
+                <dt>활동과 질문</dt>
+                <dd>studio.json</dd>
+              </div>
+              <div>
+                <dt>직전 사본</dt>
+                <dd>previous 폴더</dd>
+              </div>
+            </dl>
+          </>
+        )}
+      </section>
+    </main>
+  );
+}

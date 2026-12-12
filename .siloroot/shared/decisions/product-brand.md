@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-13
-related: [shared/decisions/repository-names.md]
+related: [shared/decisions/repository-names.md, shared/decisions/settings-navigation.md]
 ---
 
 # Q07K.dev 캐릭터와 글자색을 공유하는 Blog와 Studio
@@ -27,6 +27,10 @@ related: [shared/decisions/repository-names.md]
 - Studio 사이드바, 로딩 화면, 앱 아이콘과 Windows 배포 파일에 적용
 - 2026-12-13 제품명이 두 번 보이지 않도록 시스템 창 제목은 작업 전환용으로 유지하고 화면에서는 별도 제목 표시줄을 제거함
 - 창 버튼만 위로 올렸을 때 다른 요소와 떨어져 보인다는 의견을 반영함
-- 높이 54px인 상단 바에서 로고, 탐색 경로, 저장 상태, 검색창, 새 글 쓰기와 창 버튼의 세로 중심을 맞춤
-- 검색창과 새 글 쓰기 위에 12px를 확보하고 본문 시작 위치는 유지함
+- 높이 54px인 상단 바에서 로고, 탐색 경로, 저장 상태와 창 버튼의 세로 중심을 맞춤
+- 2026-12-13 사용자 선택에 따라 창 제어 버튼까지 제목 표시줄 전체에 사이드바와 같은 배경색을 적용함
+- 둥근 본문 패널은 제목 표시줄 아래에서 시작하고 닫기 버튼은 창 오른쪽 위 끝에 배치함
+- 2026-12-13 Studio 사이드바에서 캐릭터가 반복되지 않도록 상단 로고만 유지함
+- 하단에는 구분선 아래 톱니바퀴 아이콘과 ‘설정 및 프로필’을 한 줄로 표시하고 로컬 프로필 이름은 설정 화면으로 옮김
+- 작업실과 설정에서 공통으로 유지할 사이드바 모양과 메뉴 전환은 `shared/decisions/settings-navigation.md`에 기록함
 - 기존 원고 경로를 유지하도록 앱 식별자 `dev.q07k.techstudio` 유지

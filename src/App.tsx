@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  Settings,
   Sparkles,
   SquareTerminal,
   Tag,
@@ -30,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { Button, Group, Head, StudioBrand } from "./ui";
+import { SettingsPanel, SettingsSidebar, type SettingsPage } from "./Settings";
 import { WindowBar } from "./WindowBar";
 import { Artwork } from "./Artwork";
 import {
@@ -67,7 +69,6 @@ const labels = {
   edit: "글쓰기",
   read: "원문 보기",
   search: "검색 결과",
-  settings: "저장 공간",
   related: "관련 노트",
 };
 type View = keyof typeof labels;
@@ -120,6 +121,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     [more, setMore] = useState(false),
     [reveal, setReveal] = useState(false),
     [just, setJust] = useState(false);
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const [activity, setActivity] = useState(false);
   const search = useRef<HTMLInputElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -205,6 +208,20 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   }
   function back() {
     change(history.current.pop() || { view: "home" });
+  }
+  function openSettings(page: SettingsPage, trigger: HTMLButtonElement) {
+    settingsTrigger.current = trigger;
+    setSettings(page);
+    void queue.flush();
+  }
+  function exitSettings() {
+    setSettings(null);
+    requestAnimationFrame(() =>
+      settingsTrigger.current?.focus({ preventScroll: true }),
+    );
+  }
+  function openFolder() {
+    void invoke("open_folder").catch((e) => setError(String(e)));
   }
   function choose(p: Prompt) {
     update({ prompt: p, done: false, own: false });
@@ -318,19 +335,28 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         e.preventDefault();
         void queue.flush();
       }
+      if (settings) {
+        if (e.key === "Escape") exitSettings();
+        if (mod && (key === "k" || key === "b")) e.preventDefault();
+        return;
+      }
       if (mod && key === "k") {
         e.preventDefault();
-        search.current?.focus();
-        search.current?.select();
+        setClosed(false);
+        requestAnimationFrame(() => {
+          search.current?.focus();
+          search.current?.select();
+        });
       }
       if (mod && key === "b" && view !== "edit") {
         e.preventDefault();
         setClosed((x) => !x);
       }
       if (e.key === "Escape") {
-        if (view === "search") {
+        if (view === "search" || document.activeElement === search.current) {
+          e.preventDefault();
           search.current?.blur();
-          back();
+          if (view === "search") back();
         } else if (activity) setActivity(false);
         else if (view === "home" && own) update({ own: false });
       }
@@ -608,14 +634,63 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       </section>
     </>
   );
+  const workspaceTools = (
+    <>
+      <Button
+        size="icon"
+        aria-label="사이드바 전환"
+        title="사이드바 전환"
+        onClick={() => setClosed(!closed)}
+      >
+        <PanelLeft />
+      </Button>
+      <i />
+      {view !== "home" && (
+        <Button size="icon" aria-label="뒤로" onClick={back}>
+          <ArrowLeft />
+        </Button>
+      )}
+      <button className="crumb" onClick={() => go("home")}>
+        작업실
+      </button>
+      <ChevronRight className="crumb" />
+      <b>{labels[view]}</b>
+      <small role="status" className={fails ? "red" : ""}>
+        {fails ? "저장 실패" : status}
+      </small>
+    </>
+  );
   const study = view === "notes" || view === "read" || view === "related";
   return (
     <div className={"shell " + (closed ? "collapsed" : "")}>
       {!closed && (
-        <aside className="rail">
-          <button className="brand-home" aria-label="Q07K.dev Studio 홈" onClick={() => go("home")}>
+        <aside className="rail" hidden={!!settings}>
+          <button
+            className="brand-home"
+            aria-label="Q07K.dev Studio 홈"
+            onClick={() => go("home")}
+          >
             <StudioBrand />
           </button>
+          <button className="compose" onClick={() => create()}>
+            <Plus />새 글 쓰기
+          </button>
+          <label className="search">
+            <Search />
+            <input
+              type="search"
+              ref={search}
+              aria-label="검색"
+              aria-keyshortcuts="Control+k"
+              value={query}
+              onChange={(e) => {
+                if (e.target.value) go("search", { query: e.target.value });
+                else if (view === "search") back();
+              }}
+              placeholder="검색"
+            />
+            <kbd aria-hidden="true">Ctrl K</kbd>
+          </label>
           <nav>
             <h4>메뉴</h4>
             <Group
@@ -636,7 +711,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               >
                 공부 기록<small>{journal.history.length || ""}</small>
               </button>
-              <button onClick={() => create()}>새 글 쓰기</button>
               <button
                 className={view === "marks" ? "selected" : ""}
                 onClick={() => go("marks")}
@@ -698,7 +772,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             )}
           </nav>
           <div className="railFoot">
-            <button onClick={() => go("settings")}>
+            <button onClick={(e) => openSettings("library", e.currentTarget)}>
               <HardDrive />
               SiloRoot <span className={notes.length ? "online" : "off"} />
             </button>
@@ -706,69 +780,33 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               <Timer />
               학습 활동<small>{Object.keys(journal.days).length}일</small>
             </button>
-            <button className="identity user" onClick={() => go("settings")}>
-              <img src="/avatar.png" alt="" />
-              <span>
-                Q07K<small>로컬 프로필</small>
-              </span>
-              <ChevronRight />
+            <hr />
+            <button onClick={(e) => openSettings("profile", e.currentTarget)}>
+              <Settings />
+              설정 및 프로필
+              <ChevronRight className="ml-auto" />
             </button>
           </div>
         </aside>
       )}
+      {settings && (
+        <SettingsSidebar
+          page={settings}
+          select={setSettings}
+          onExit={exitSettings}
+        />
+      )}
+      <WindowBar>
+        {settings ? (
+          <>
+            <Settings />
+            <b>설정 및 프로필</b>
+          </>
+        ) : (
+          workspaceTools
+        )}
+      </WindowBar>
       <div className="sheet">
-        <WindowBar>
-          <Button
-            size="icon"
-            aria-label="사이드바 전환"
-            title="사이드바 전환"
-            onClick={() => setClosed(!closed)}
-          >
-            <PanelLeft />
-          </Button>
-          <i />
-          {view !== "home" && (
-            <Button size="icon" aria-label="뒤로" onClick={back}>
-              <ArrowLeft />
-            </Button>
-          )}
-          <button className="crumb" onClick={() => go("home")}>
-            작업실
-          </button>
-          <ChevronRight className="crumb" />
-          <b>{labels[view]}</b>
-          <small role="status" className={fails ? "red" : ""}>
-            {fails ? "저장 실패" : status}
-          </small>
-          <label className="search">
-            <Search />
-            <input
-              type="search"
-              ref={search}
-              aria-label="검색"
-              value={query}
-              onChange={(e) => {
-                if (e.target.value) go("search", { query: e.target.value });
-                else if (view === "search") back();
-              }}
-              placeholder="노트와 원고 검색"
-            />
-            <kbd>Ctrl K</kbd>
-          </label>
-          {view !== "edit" && (
-            <Button
-              className="compose"
-              aria-label="새 글 쓰기"
-              title="새 글 쓰기"
-              onClick={() => create()}
-              variant="primary"
-              size="sm"
-            >
-              <PenLine />
-              <span>새 글 쓰기</span>
-            </Button>
-          )}
-        </WindowBar>
         {fails && (
           <div className="notice red" role="alert">
             {status}
@@ -788,18 +826,28 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             </Button>
           </div>
         )}
-        <main ref={main} className={view === "edit" ? "editing" : ""}>
+        {settings && (
+          <SettingsPanel
+            page={settings}
+            library={lib}
+            path={data.ws.path}
+            busy={busy}
+            reload={reload}
+            openFolder={openFolder}
+          />
+        )}
+        {/* Keep the editor, undo history and scroll position mounted behind settings. */}
+        <main
+          ref={main}
+          hidden={!!settings}
+          className={view === "edit" ? "editing" : ""}
+        >
           <Suspense fallback={<p>열고 있습니다…</p>}>
             {view === "home" && home}
             {view === "drafts" && (
               <section>
                 <Head title={"내 원고 · " + drafts.length}>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      invoke("open_folder").catch((e) => setError(String(e)))
-                    }
-                  >
+                  <Button size="sm" onClick={openFolder}>
                     <FolderOpen />
                     폴더 열기
                   </Button>
@@ -987,53 +1035,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                   {noteList(results)}
                 </section>
               </>
-            )}
-            {view === "settings" && (
-              <section className="settings">
-                <Head title="저장 공간" />
-                <h3>SiloRoot 공부 폴더</h3>
-                <p>{lib.folder}</p>
-                <small>
-                  읽기 전용 · 공부 노트 {notes.length}개 · 읽지 못한 파일{" "}
-                  {lib.skipped}개
-                </small>
-                <div className="actions">
-                  <Button
-                    disabled={busy}
-                    variant="outline"
-                    onClick={() => reload(true)}
-                  >
-                    <FolderOpen />
-                    폴더 선택
-                  </Button>
-                  <Button disabled={busy} onClick={() => reload(false)}>
-                    <RefreshCw />
-                    새로고침
-                  </Button>
-                </div>
-                <h3>내 원고와 공부 기록</h3>
-                <p>{data.ws.path}</p>
-                <small>
-                  원고는 Markdown, 활동과 질문은 studio.json에 저장합니다. 직전
-                  사본은 previous 폴더에 있습니다.
-                </small>
-                <div>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      invoke("open_folder").catch((e) => setError(String(e)))
-                    }
-                  >
-                    <FolderOpen />
-                    저장 폴더 열기
-                  </Button>
-                </div>
-                <h3>키보드 단축키</h3>
-                <p>
-                  Ctrl K 검색 · Ctrl S 저장 · Enter 한 줄 기록 · Shift Enter
-                  줄바꿈
-                </p>
-              </section>
             )}
           </Suspense>
         </main>
