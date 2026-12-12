@@ -2,7 +2,7 @@
 type: idea
 status: 아이디어
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md]
+related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/ideas/blog-pull-request.md]
 ---
 
 # 검토한 원고와 이미지만 기술 블로그로 내보내기
@@ -38,4 +38,4 @@ related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md
 4. 작성자가 변경 내용을 검토하고 게시를 선택하면 블로그의 기존 배포 절차 사용
 
 - 본문에 직접 인용한 비공개 정보는 속성 필터로 제거되지 않으므로 원고 검토 필요
-- 파일 내보내기와 실제 공개를 구분하고 자동 커밋·푸시 여부는 미정
+- 파일을 내보낸 뒤 앱에서 PR과 병합, 배포 상태를 관리하는 안은 `shared/ideas/blog-pull-request.md`에서 검토

@@ -2,21 +2,33 @@
 type: architecture
 status: 사용 중
 created: 2026-12-12
+related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md]
 ---
 
 # 시스템 개요
 
-지금 이 프로젝트가 어떤 부품으로 되어 있고 서로 어떻게 이어지나를 한 장으로 둔다. 구조가 바뀌면 이 문서도 같이 고친다. 작은 프로젝트라 README로 충분하면 비워 둬도 된다.
+- `shared/requirements/study-to-draft.md`의 Windows v0.1 구현
 
 ## 부품
 
 | 부품 | 하는 일 |
 | --- | --- |
+| Tauri 2와 Rust | 단일 창 실행, 폴더 선택, Markdown 읽기, 저장과 복구 |
+| React와 TypeScript | 공부 노트 분류, 질문과 기록, 검색, 원고 관리 |
+| CodeMirror 6 | 원본 Markdown 편집, 단축키와 실행 취소 |
+| React Markdown과 remark-gfm | 원문과 미리보기 표시. 원격 이미지와 HTML 실행 제외 |
 
 ## 흐름
 
-- 흐름 이름: 이것 → 저것
+- 기본 공부 폴더 또는 사용자가 선택한 폴더에서 Markdown을 읽고 YAML의 type이 study인 문서만 표시
+- 노트는 읽기 전용. 질문과 원고에서 폴더와 상대 경로로 참조하며 연결이 끊기면 원고 내용은 보존
+- 질문, 답변 이력, 임시 입력과 활동 날짜를 앱 전용 작업 폴더의 studio.json에 저장
+- 원고마다 UUID 이름의 Markdown 파일 생성. YAML에 제목, 수정 시각, 참고 노트 경로를 기록
+- 입력 후 350ms 동안 추가 변경이 없으면 차례대로 저장. 창을 닫기 전에 남은 저장을 기다림
+- 이전 내용의 해시가 다르면 덮어쓰기를 중단함. 직전 버전을 previous에 보관하고 같은 폴더에서 임시 파일을 교체
+- 충돌 시 사용자가 선택하면 아직 저장하지 못한 내용을 recovery 아래 별도 폴더에 보관
 
 ## 고칠 때
 
-- 무엇을 바꾸면: 함께 볼 곳
+- 첫 화면과 편집 흐름은 `shared/design/offline-editor.md`에서 확인
+- 파일 형식을 바꿀 때 기존 기록을 다시 열 수 있는지, 입력 중 저장과 외부 변경이 겹쳐도 보존되는지 확인

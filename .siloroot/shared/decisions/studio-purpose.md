@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md]
+related: [shared/requirements/study-to-draft.md, shared/decisions/learning-habit.md]
 ---
 
 # 공부한 내용을 자기 말로 설명하고 판단의 근거를 보여 주기
@@ -36,4 +36,6 @@ related: [shared/requirements/study-to-draft.md]
 ## 반영
 
 - 첫 요구사항에 질문을 골라 한 편을 쓰는 흐름을 담음
+- Windows v0.1에 자신의 답을 먼저 남기고 선택한 노트를 대조하며 원고로 옮기는 흐름을 구현함
+- 그 판단을 평소에 쌓고 다시 사용하는 기준은 `shared/decisions/learning-habit.md`에서 정함
 - 구현 기술, 동기화 서비스, 발행 자동화 여부는 이번 결정 범위에서 제외함

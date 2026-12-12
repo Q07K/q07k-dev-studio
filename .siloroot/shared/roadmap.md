@@ -15,6 +15,7 @@ related: [shared/requirements/study-to-draft.md]
 
 | 기능 | 요구사항 | 상태 |
 | --- | --- | --- |
+| SiloRoot 공부 노트를 다시 읽고 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` | Windows v0.1 구현, 실제 글 한 편으로 사용성 확인 필요 |
 
 ## 다음
 
@@ -22,7 +23,6 @@ related: [shared/requirements/study-to-draft.md]
 
 | 기능 | 관련 문서 |
 | --- | --- |
-| SiloRoot 공부 노트를 다시 읽고 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` |
 
 ## 나중
 

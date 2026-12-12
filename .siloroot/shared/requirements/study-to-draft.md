@@ -1,8 +1,8 @@
 ---
 type: requirement
-status: 시작 전
+status: 진행 중
 created: 2026-12-12
-related: [shared/roadmap.md, shared/decisions/studio-purpose.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md]
+related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-purpose.md, shared/decisions/learning-habit.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md]
 ---
 
 # Tech Studio · 공부한 질문을 다시 풀어 기술 글로 쓰는 작업실
@@ -19,6 +19,11 @@ related: [shared/roadmap.md, shared/decisions/studio-purpose.md, shared/design/o
 
 ## 목표와 비목표
 
+### 필수 조건
+
+- `shared/decisions/learning-habit.md`에 따라 바쁜 날에도 시작할 수 있고 며칠 쉬어도 중단한 지점으로 돌아올 수 있어야 함
+- 쌓인 기록에서 스스로 설명할 수 있는 범위와 다른 문제에 적용한 근거를 다시 찾을 수 있어야 함
+
 ### 사용자가 원하는 경험
 
 | 상황 | 할 수 있어야 하는 일 |
@@ -30,19 +35,22 @@ related: [shared/roadmap.md, shared/decisions/studio-purpose.md, shared/design/o
 | 원고를 쓸 때 | Notion이나 Obsidian처럼 서식을 보며 편집하고 Markdown 파일로 보관 |
 | 다른 운영체제를 쓸 때 | Windows와 향후 macOS에서 같은 방식으로 작업 |
 
-### 첫 버전으로 제안한 범위
+### 첫 버전 범위
 
 - 공부 폴더 연결 → 질문 선택 → 내 답 작성 → 원문 대조 → 초안 저장과 다시 열기
 - 첫 실행 이후 인터넷이 없어도 위 과정을 끝낼 수 있도록 구성
 - 공부 원본과 초안을 별도 파일로 관리
 - 기기 간 자동 동기화와 블로그 자동 발행은 별도 검토
-- 기능별 구현 순서와 첫 배포 운영체제는 미정
+- Windows 로컬 실행 우선. macOS 빌드와 검증은 미실시
 
 ### 성공 기준 제안
 
-- [ ] 기존 Markdown 노트를 옮기거나 속성을 다시 입력하지 않고 한 편을 선택할 수 있음
-- [ ] 사용자에게 정답을 먼저 보여 주지 않고 기억나는 설명을 적을 수 있음
-- [ ] 한 원고에서 여러 노트를 참고하고 같은 노트를 다른 원고에도 활용할 수 있음
+- [x] 시간이 짧은 날에 원고 제목이나 태그를 정하지 않고 첫 생각이나 막힌 지점 하나만 남길 수 있음
+- [ ] 며칠 뒤 밀린 항목을 먼저 처리하지 않고 직전 질문과 다음에 확인할 일을 바로 찾을 수 있음
+- [ ] 같은 주제의 조건을 바꿔 다시 답하고, 이전 판단과 이번 결과가 달라진 이유를 비교할 수 있음
+- [x] 기존 Markdown 노트를 옮기거나 속성을 다시 입력하지 않고 한 편을 선택할 수 있음
+- [x] 사용자에게 정답을 먼저 보여 주지 않고 기억나는 설명을 적을 수 있음
+- [x] 한 원고에서 여러 노트를 참고하고 같은 노트를 다른 원고에도 활용할 수 있음
 - [ ] 오프라인에서 앱을 닫았다 열어도 저장한 초안이 남고 원본은 그대로임
 - [ ] 실제 글 한 편에서 처음의 의문, 확인한 근거, 조건에 따른 판단을 독자가 따라갈 수 있음
 
@@ -51,6 +59,7 @@ related: [shared/roadmap.md, shared/decisions/studio-purpose.md, shared/design/o
 | 종류 | 내용 | 문서 |
 | --- | --- | --- |
 | 목적 | 기본기를 글로 보여 주려는 이유 | `shared/decisions/studio-purpose.md` |
+| 필수 조건 | 꾸준히 시작하고 다시 이어 가는 기준 | `shared/decisions/learning-habit.md` |
 | 설계 제안 | 질문부터 초안까지의 화면과 파일 관리 | `shared/design/offline-editor.md` |
 | 아이디어 | 다른 기기에서 원고 이어 쓰기 | `shared/ideas/draft-sync.md` |
 | 아이디어 | 공개할 글과 첨부 파일만 블로그에 전달 | `shared/ideas/blog-export.md` |
@@ -58,4 +67,8 @@ related: [shared/roadmap.md, shared/decisions/studio-purpose.md, shared/design/o
 ## 결과
 
 - 2026-12-12 기준 별도 저장소와 SiloRoot 작업 공간 구성 확인
-- 앱 구현 및 사용자 검증 전
+- 2026-12-12 Windows v0.1 앱 구현. 구성과 저장 방식은 `shared/architecture.md`에 기록
+- 첫 답, 이전 답 가리기, 초안 전환, 여러 노트 연결, 검색과 다시 열기를 화면 테스트로 확인
+- 2026-12-13 Windows 실행 파일 재시작 후 질문 입력 모드와 노트 연결 유지 확인
+- 빈 편집창을 원고 수에서 제외하고 첫 입력 뒤 다시 열리는지 별도 화면 테스트로 확인
+- 실제 업무 사례로 글 한 편을 쓰고 며칠 뒤 복귀하는 경험은 확인 전

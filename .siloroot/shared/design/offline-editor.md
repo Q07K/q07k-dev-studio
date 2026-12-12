@@ -2,12 +2,37 @@
 type: design
 status: 제안
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md]
+related: [shared/requirements/study-to-draft.md, shared/architecture.md, shared/decisions/learning-habit.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md, shared/ideas/study-dialogue.md]
 ---
 
 # 오프라인 편집기에서 질문 하나를 초안으로 만드는 흐름
 
 - `shared/requirements/study-to-draft.md`의 첫 사용 경험을 구체화한 설계안
+
+## 짧게 시작하고 며칠 뒤 이어 가는 예시
+
+- `shared/decisions/learning-habit.md`의 필수 조건을 확인하기 위한 첫 화면 제안
+
+| 상황 | 화면에서 바로 할 수 있는 일 |
+| --- | --- |
+| 업무를 마친 직후 | “왜 이 작업을 큐로 보냈지?”처럼 기억에 남은 질문을 바로 적거나 기존 질문 하나 선택 |
+| 시간이 없는 날 | “배포 도중 처리 중이던 작업의 상태가 궁금함” 한 줄만 적고 종료. 비공개로 자동 저장 |
+| 며칠 뒤 복귀 | 마지막 질문과 이어서 확인할 지점을 먼저 표시. 지난 답을 가리고 다시 생각하거나 원고를 바로 열기 |
+| 스스로 답한 뒤 | 원문이나 AI와 대조하고 실제로 확인한 근거와 남은 의문 기록 |
+| 조건을 바꿔 볼 때 | “저장은 끝났는데 완료 표시 직전에 멈추면 다시 처리해도 될까?”에 답하고 결과 비교 |
+
+- 짧은 답은 비공개로 보존하고 작성자가 글로 발전시킬 때 원고에 연결
+- 막힌 지점을 남긴 일과 이해를 검증한 일을 구분
+- 쓰고 싶은 글이 이미 있으면 위 순서를 건너뛰고 검색이나 집필로 바로 이동
+
+### 첫 화면에서 시험할 동작
+
+- 질문 바로 아래에 입력칸을 두고 제목, 태그 입력 없이 Enter 또는 ‘기록하기’로 한 줄 남기기
+- ‘내 질문 적기’로 답을 모르는 상태에서도 질문 자체를 저장
+- ‘오늘은 여기까지’를 선택하면 새 문제를 제시하지 않고 다음에 이어 갈 질문만 표시
+- ‘이어가기’로 돌아오면 지난 답은 가리고 ‘지난 기록 보기’를 눌렀을 때만 표시
+- ‘원고로 이어 쓰기’를 선택한 경우에만 새 원고로 옮기기
+- 시안은 같은 화면 안에서의 동작만 확인함. 앱 재실행 후 복원과 실제 사용자의 편의성은 검증 전
 
 ## 한 편을 써 보는 예시
 
@@ -28,6 +53,7 @@ related: [shared/requirements/study-to-draft.md, shared/ideas/draft-sync.md, sha
 - 원문은 작성자가 필요할 때 열 수 있도록 구성
 - 질문 → 처음 생각 → 근거와 실험 → 달라진 판단 → 한계 순서를 글감으로 제시
 - 글마다 필요한 항목만 선택할 수 있도록 구성
+- 집필 중 막힌 부분만 골라 질문하고 원고로 돌아오는 안은 `shared/ideas/study-dialogue.md`에서 검토
 
 ## 노트와 원고를 따로 관리하는 이유
 
@@ -56,5 +82,5 @@ related: [shared/requirements/study-to-draft.md, shared/ideas/draft-sync.md, sha
 
 - 기존 선택지로 Obsidian의 실시간 미리보기와 속성별 목록 기능을 비교함
 - 사용자는 작업실 자체를 직접 구현하는 방향을 선호함
-- 기술 후보의 채택 여부와 별도 서버 필요성은 미정
+- v0.1은 Tauri와 React, CodeMirror 6, 로컬 파일 탐색을 채택함. 별도 서버 없이 실행하며 현재 구조는 `shared/architecture.md`에 기록
 - 기기 간 작업은 `shared/ideas/draft-sync.md`, 공개 파일은 `shared/ideas/blog-export.md`에서 따로 검토

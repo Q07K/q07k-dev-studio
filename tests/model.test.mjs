@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  draftText,
+  parseDraft,
+  library,
+  prompts,
+  empty,
+  loadJournal,
+  SaveQueue,
+  promptKey,
+} from "../src/model.ts";
+
+test("SiloRoot lists only study notes and isolates broken YAML", () => {
+  const src = {
+    folder: "example/study",
+    skipped: 0,
+    notes: [
+      { name: "README.md", text: "---\ntype: index\n---\n# Index" },
+      {
+        name: "m.md",
+        text: "\ufeff---\r\ntype: study\r\ntags: [백엔드, 구조]\r\nrelated: [study/n.md, study/missing.md]\r\nstatus: 부분\r\n---\r\n# 원리\r\n본문",
+      },
+      {
+        name: "n.md",
+        text: "---\ntype: study\ncreated: 2026-11-22\n---\n# 두 번째",
+      },
+      { name: "bad.md", text: "---\ntype: [\n---\n# error" },
+    ],
+  };
+  const l = library(src),
+    m = l.notes.find((n) => n.name === "m.md");
+  assert.equal(l.skipped, 1);
+  assert.equal(l.notes.length, 2);
+  assert.equal(m.status, "부분");
+  assert.deepEqual(m.tags, ["백엔드", "구조"]);
+  const p = prompts(l.notes).find((p) => p.text.includes("원리"));
+  assert.deepEqual(p.refs, ["example/study/m.md", "example/study/n.md"]);
+  assert.ok(!p.text.includes("본문"));
+  assert.notEqual(promptKey(p), promptKey({ ...p, refs: [] }));
+  assert.ok(prompts([]).length > 0);
+});
+test("Markdown title, Unicode, references and body survive reopen", () => {
+  const d = {
+    id: "123",
+    title: '기록: "one" # @',
+    time: 1234,
+    refs: ["폴더/a.md", "폴더/b.md"],
+    body: "\n# 내 생각\n\n---\n\n한글 *강조*\r\n\u0060\u0060\u0060rs\nfn main(){}\n\u0060\u0060\u0060\n",
+  };
+  assert.deepEqual(parseDraft({ name: "123.md", text: draftText(d) }), d);
+  assert.throws(() => parseDraft({ name: "123.md", text: "broken" }));
+});
+test("incomplete answers and last draft survive journal round trip", () => {
+  const j = {
+    ...empty(),
+    scratch: { own: "질문 초안" },
+    lastDraft: "id",
+    writing: true,
+  };
+  assert.deepEqual(loadJournal(JSON.stringify(j)), j);
+  assert.throws(() => loadJournal('{"version":77}'));
+});
+test("edits while saving are flushed in order with the new revision", async () => {
+  let release;
+  const writes = [];
+  const q = new SaveQueue(
+    [],
+    async (name, text, rev) => {
+      writes.push([name, text, rev]);
+      if (!rev)
+        await new Promise((done) => {
+          release = done;
+        });
+      return text;
+    },
+    () => {},
+  );
+  q.put("studio.json", "a");
+  const closing = q.flush();
+  q.put("studio.json", "b");
+  q.put("studio.json", "c");
+  const second = q.flush();
+  release();
+  assert.ok(await closing);
+  assert.ok(await second);
+  assert.deepEqual(writes, [
+    ["studio.json", "a", null],
+    ["studio.json", "c", "a"],
+  ]);
+});
+test("failed save keeps pending content for retry", async () => {
+  let failed = true,
+    saved = "";
+  const queue = new SaveQueue(
+    [],
+    async (_, text) => {
+      if (failed) throw Error("busy");
+      saved = text;
+      return "ok";
+    },
+    () => {},
+  );
+  queue.put("studio.json", "안전하게");
+  assert.equal(await queue.flush(), false);
+  failed = false;
+  assert.equal(await queue.flush(), true);
+  assert.equal(saved, "안전하게");
+});
