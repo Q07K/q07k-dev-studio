@@ -13,7 +13,7 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 type Result<T> = std::result::Result<T, String>;
-struct Storage(PathBuf, Mutex<()>);
+pub(crate) struct Storage(pub PathBuf, pub Mutex<()>);
 
 #[derive(Serialize)]
 struct Document {
@@ -34,14 +34,14 @@ struct Workspace {
     library: Library,
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
-fn message(error: impl std::fmt::Display) -> String {
+pub(crate) fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut temp =
         NamedTempFile::new_in(path.parent().ok_or("저장 위치가 없습니다.")?).map_err(message)?;
     temp.write_all(bytes).map_err(message)?;
@@ -291,6 +291,7 @@ fn open_folder(storage: State<'_, Storage>) -> Result<()> {
 }
 
 pub fn run() {
+    use crate::{integrations::*, publishing::*};
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
@@ -311,7 +312,19 @@ pub fn run() {
             save_document,
             delete_draft,
             save_recovery,
-            open_folder
+            open_folder,
+            connections,
+            choose_connection,
+            check_codex,
+            generate_art,
+            import_art,
+            load_art,
+            check_blog,
+            request_workflow,
+            enable_pages,
+            review_post,
+            publish_post,
+            deployment_status
         ])
         .run(tauri::generate_context!())
         .expect("Q07K.dev Studio 실행 실패");

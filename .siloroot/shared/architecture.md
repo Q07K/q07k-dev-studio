@@ -2,7 +2,7 @@
 type: architecture
 status: 사용 중
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md]
+related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/requirements/article-images.md, shared/requirements/blog-publishing.md]
 ---
 
 # 시스템 개요
@@ -17,6 +17,8 @@ related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md
 | React와 TypeScript | 공부 노트 분류, 질문과 기록, 검색, 원고 관리 |
 | CodeMirror 6 | 원본 Markdown 편집, 단축키와 실행 취소 |
 | React Markdown과 remark-gfm | 원문과 미리보기 표시. 원격 이미지와 HTML 실행 제외 |
+| Codex CLI | `shared/requirements/article-images.md`의 원고별 그림 생성 |
+| GitHub CLI | `shared/requirements/blog-publishing.md`의 저장소 확인, Pages 설정, 발행과 배포 상태 확인 |
 
 ## 흐름
 
@@ -24,6 +26,8 @@ related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md
 - 노트는 읽기 전용. 질문과 원고에서 폴더와 상대 경로로 참조하며 연결이 끊기면 원고 내용은 보존
 - 질문, 답변 이력, 임시 입력과 활동 날짜를 앱 전용 작업 폴더의 studio.json에 저장
 - 원고마다 UUID 이름의 Markdown 파일 생성. YAML에 제목, 수정 시각, 참고 노트 경로를 기록
+- 선택 속성 blog에 발행 입력값, 생성 이미지 목록, 선택한 썸네일과 발행 커밋 기록
+- media 아래 원고별로 PNG 보관. CLI와 Blog 경로는 connections.json에 보관
 - 입력 후 350ms 동안 추가 변경이 없으면 차례대로 저장. 창을 닫기 전에 남은 저장을 기다림
 - 이전 내용의 해시가 다르면 덮어쓰기를 중단함. 직전 버전을 previous에 보관하고 같은 폴더에서 임시 파일을 교체
 - 충돌 시 사용자가 선택하면 아직 저장하지 못한 내용을 recovery 아래 별도 폴더에 보관

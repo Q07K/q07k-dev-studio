@@ -424,7 +424,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       if (e.isComposing || e.keyCode === 229) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (deleteTarget) {
+      if (deleteTarget || document.querySelector("dialog[open]")) {
         if (mod && ["s", "k", "b"].includes(key)) e.preventDefault();
         return;
       }
@@ -961,6 +961,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                 draft={active}
                 notes={notes}
                 update={writeDraft}
+                flush={() => queue.flush()}
                 onDelete={
                   savedDraft ? () => setDeleteTarget(savedDraft) : undefined
                 }

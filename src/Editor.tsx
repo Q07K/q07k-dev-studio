@@ -25,21 +25,33 @@ import {
   Undo2,
   Redo2,
   Trash2,
+  ImagePlus,
+  Send,
 } from "lucide-react";
 import { undo, redo } from "@codemirror/commands";
 import type { Draft, Note } from "./model";
 import { Button } from "./ui";
+import { ArtworkImage, BlogDialog } from "./BlogDialog";
 
-export function Markdown({ body }: { body: string }) {
+export function Markdown({ body, id }: { body: string; id?: string }) {
   return (
     <article className="prose">
       <ReactMarkdown
         remarkPlugins={[gfm]}
         components={{
           a: ({ children }) => <span className="link">{children}</span>,
-          img: ({ alt }) => (
-            <span className="imageAlt">{alt || "첨부 이미지"}</span>
-          ),
+          img: ({ alt, src }) =>
+            id &&
+            typeof src === "string" &&
+            /^\/assets\/studio-[a-f0-9]{64}\.png$/.test(src) ? (
+              <ArtworkImage
+                id={id}
+                name={src.slice(8)}
+                alt={alt || "본문 그림"}
+              />
+            ) : (
+              <span className="imageAlt">{alt || "첨부 이미지"}</span>
+            ),
         }}
       >
         {body}
@@ -58,12 +70,15 @@ export function Editor({
   notes,
   update,
   onDelete,
+  flush,
 }: {
   draft: Draft;
   notes: Note[];
   update: (d: Draft) => void;
   onDelete?: () => void;
+  flush: () => Promise<boolean>;
 }) {
+  const [tool, setTool] = useState<"images" | "publish" | null>(null);
   const [mode, setMode] = useState<(typeof modes)[number]>("작성");
   const [refs, setRefs] = useState(false),
     [filter, setFilter] = useState(""),
@@ -94,6 +109,28 @@ export function Editor({
   }
   return (
     <div className="editor">
+      {tool && (
+        <BlogDialog
+          tool={tool}
+          draft={draft}
+          flush={flush}
+          change={(blog) => patch({ blog })}
+          close={() => setTool(null)}
+          insert={(text) => {
+            const v = cm.current?.view;
+            if (!v) return;
+            const at = v.state.selection.main.to;
+            setMode(mode === "미리보기" ? "작성" : mode);
+            v.dispatch({
+              changes: { from: at, insert: text },
+              selection: { anchor: at + text.length },
+              scrollIntoView: true,
+            });
+            setTool(null);
+            requestAnimationFrame(() => v.focus());
+          }}
+        />
+      )}
       <div className="editorBar">
         <Button
           variant={refs ? "muted" : "outline"}
@@ -105,6 +142,10 @@ export function Editor({
         >
           <BookOpen />
           참고 노트 {draft.refs.length}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setTool("images")}>
+          <ImagePlus />
+          이미지
         </Button>
         <div className="modes ml-auto">
           {modes.map((m, i) => {
@@ -125,6 +166,10 @@ export function Editor({
             );
           })}
         </div>
+        <Button variant="primary" size="sm" onClick={() => setTool("publish")}>
+          <Send />
+          {draft.blog?.published ? "배포 상태" : "발행"}
+        </Button>
         {onDelete && (
           <Button
             size="icon"
@@ -258,7 +303,7 @@ export function Editor({
         {mode !== "작성" && (
           <div className="preview">
             <h1>{draft.title || "제목 없는 글"}</h1>
-            <Markdown body={draft.body} />
+            <Markdown body={draft.body} id={draft.id} />
           </div>
         )}
       </div>

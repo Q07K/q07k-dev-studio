@@ -36,11 +36,39 @@ export interface Entry {
   time: number;
 }
 export interface Draft {
+  blog?: BlogDraft;
   id: string;
   title: string;
   body: string;
   refs: string[];
   time: number;
+}
+export interface BlogDraft {
+  slug: string;
+  description: string;
+  topics: string;
+  thumbnail?: string;
+  images: string[];
+  published?: { sha: string; slug: string };
+}
+export function publication(draft: Draft) {
+  const { id, title, body, blog } = draft;
+  return {
+    id,
+    title,
+    body,
+    slug: blog?.slug.trim() ?? "",
+    description: blog?.description.trim() ?? "",
+    topics: [
+      ...new Set(
+        (blog?.topics ?? "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ],
+    thumbnail: blog?.thumbnail ?? null,
+  };
 }
 export interface Journal {
   version: 1;
@@ -189,7 +217,7 @@ export function draftText(d: Draft) {
   return (
     "---\n" +
     stringify(
-      { title: d.title, updated: d.time, sources: d.refs },
+      { title: d.title, updated: d.time, sources: d.refs, blog: d.blog },
       { lineWidth: 0 },
     ) +
     "---\n" +
@@ -210,6 +238,23 @@ export function parseDraft(f: FileData): Draft {
     body: h.body,
     title: h.meta.title,
     refs: strings(h.meta.sources),
+    ...(h.meta.blog
+      ? {
+          blog: {
+            slug: String(h.meta.blog.slug ?? ""),
+            description: String(h.meta.blog.description ?? ""),
+            topics: String(h.meta.blog.topics ?? ""),
+            images: strings(h.meta.blog.images),
+            ...(typeof h.meta.blog.thumbnail === "string"
+              ? { thumbnail: h.meta.blog.thumbnail }
+              : {}),
+            ...(typeof h.meta.blog.published?.sha === "string" &&
+            typeof h.meta.blog.published?.slug === "string"
+              ? { published: h.meta.blog.published }
+              : {}),
+          },
+        }
+      : {}),
     time: h.meta.updated,
   };
 }

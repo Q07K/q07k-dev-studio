@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   draftText,
+  publication,
   parseDraft,
   library,
   prompts,
@@ -10,6 +11,35 @@ import {
   SaveQueue,
   promptKey,
 } from "../src/model.ts";
+
+test("blog metadata survives reopening, only public fields leave Studio", () => {
+  const draft = {
+    id: "test",
+    title: "테스트",
+    time: 1,
+    refs: ["private/notes.md"],
+    body: "본문",
+    blog: {
+      slug: "cache",
+      description: " 요약 ",
+      topics: " 캐시, HTTP ,캐시,",
+      thumbnail: "a.png",
+      images: ["a.png", "unused.png"],
+      published: { slug: "cache", sha: "a".repeat(40) },
+    },
+  };
+  const restored = parseDraft({ name: "test.md", text: draftText(draft) });
+  assert.deepEqual(restored, draft);
+  assert.deepEqual(publication(restored), {
+    id: "test",
+    title: "테스트",
+    body: "본문",
+    slug: "cache",
+    description: "요약",
+    topics: ["캐시", "HTTP"],
+    thumbnail: "a.png",
+  });
+});
 
 test("SiloRoot lists only study notes and isolates broken YAML", () => {
   const src = {

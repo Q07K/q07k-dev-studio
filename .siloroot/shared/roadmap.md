@@ -2,7 +2,7 @@
 type: roadmap
 status: 사용 중
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md]
+related: [shared/requirements/study-to-draft.md, shared/requirements/blog-publishing.md, shared/requirements/article-images.md]
 ---
 
 # 로드맵
@@ -16,6 +16,8 @@ related: [shared/requirements/study-to-draft.md]
 | 기능 | 요구사항 | 상태 |
 | --- | --- | --- |
 | SiloRoot 공부 노트를 다시 읽고 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` | Windows v0.1 구현, 실제 글 한 편으로 사용성 확인 필요 |
+| Codex CLI로 썸네일과 본문 이미지 생성 | `shared/requirements/article-images.md` | 구현 후 실제 생성 확인 대기 |
+| GitHub CLI로 새 글 발행 | `shared/requirements/blog-publishing.md` | 테스트 글과 이미지 공개 확인 |
 
 ## 다음
 

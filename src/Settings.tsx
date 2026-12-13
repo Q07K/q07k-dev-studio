@@ -6,15 +6,20 @@ import {
   Keyboard,
   RefreshCw,
   Server,
+  Github,
+  SquareTerminal,
 } from "lucide-react";
 import type { Library } from "./model";
 import { Button, Head, StudioBrand } from "./ui";
+import { ConnectionPanel } from "./Connections";
 
 const pages = {
   profile: { title: "내 프로필", icon: CircleUserRound },
   shortcuts: { title: "키보드 단축키", icon: Keyboard },
   library: { title: "SiloRoot 연결", icon: Server },
   storage: { title: "저장 공간", icon: HardDrive },
+  codex: { title: "Codex CLI", icon: SquareTerminal },
+  gh: { title: "GitHub CLI", icon: Github },
 };
 export type SettingsPage = keyof typeof pages;
 
@@ -66,6 +71,9 @@ export function SettingsSidebar({
         <h4>데이터 관리</h4>
         {item("library")}
         {item("storage")}
+        <h4>블로그 연동</h4>
+        {item("codex")}
+        {item("gh")}
       </nav>
     </aside>
   );
@@ -99,6 +107,7 @@ export function SettingsPanel({
     <main key={page}>
       <section className="settings">
         <Head title={pages[page].title} />
+        {(page === "codex" || page === "gh") && <ConnectionPanel kind={page} />}
         {page === "profile" && (
           <>
             <p>이 PC에서 사용하는 로컬 프로필입니다.</p>
