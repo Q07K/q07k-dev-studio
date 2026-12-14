@@ -2,12 +2,13 @@
 type: idea
 status: 진행 중
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/ideas/blog-pull-request.md, shared/requirements/blog-publishing.md]
+related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/ideas/blog-pull-request.md, shared/requirements/blog-publishing.md, shared/decisions/static-recommendations.md, shared/ideas/publication-management.md]
 ---
 
 # 검토한 원고와 이미지만 기술 블로그로 내보내기
 
 - 2026-12-13 Studio 발행 구현 범위는 `shared/requirements/blog-publishing.md`에서 관리함
+- 공개할 추천과 관계는 `shared/decisions/static-recommendations.md`, 발행 후 관리는 `shared/ideas/publication-management.md`에서 다룸
 
 - `shared/requirements/study-to-draft.md`의 초안을 `shared/design/offline-editor.md`에서 편집한 뒤 독자에게 전달하는 방법
 

@@ -2,7 +2,7 @@
 type: requirement
 status: 진행 중
 created: 2026-12-12
-related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-purpose.md, shared/decisions/learning-habit.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md]
+related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-purpose.md, shared/decisions/learning-habit.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md, shared/decisions/note-authorship.md, shared/decisions/inquiry-history.md, shared/design/studio-responsibilities.md, shared/ideas/learning-agents.md]
 ---
 
 # Tech Studio · 공부한 질문을 다시 풀어 기술 글로 쓰는 작업실
@@ -15,11 +15,13 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 - SiloRoot에 공부한 내용이 쌓여도 다시 읽는 일이 드묾
 - 질문과 답을 기록해 둔 것만으로는 지금도 스스로 설명할 수 있는지 확인하기 어려움
 - 어떤 가정을 했고 무엇을 확인한 뒤 생각이 바뀌었는지 개인 기록에 흩어져 있음
-- 공부 자료를 정리하는 일과 독자를 위해 글을 쓰는 일에 서로 다른 작업 공간이 필요함
+- 참고 자료와 직접 쓴 문장이 섞이면 어디까지 자기 말로 설명했는지 확인하기 어려움
 
 ## 목표와 비목표
 
 ### 필수 조건
+
+- 공부하면서 직접 쓰는 노트가 블로그 초안으로 이어짐. AI의 지원 범위는 `shared/decisions/note-authorship.md`를 따름
 
 - `shared/decisions/learning-habit.md`에 따라 바쁜 날에도 시작할 수 있고 며칠 쉬어도 중단한 지점으로 돌아올 수 있어야 함
 - 쌓인 기록에서 스스로 설명할 수 있는 범위와 다른 문제에 적용한 근거를 다시 찾을 수 있어야 함
@@ -40,7 +42,7 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 
 - 공부 폴더 연결 → 질문 선택 → 내 답 작성 → 원문 대조 → 초안 저장과 다시 열기
 - 첫 실행 이후 인터넷이 없어도 위 과정을 끝낼 수 있도록 구성
-- 공부 원본과 초안을 별도 파일로 관리
+- 외부에서 참고하는 SiloRoot 원본과 Studio에서 직접 쓰는 초안을 별도 파일로 관리
 - 기기 간 자동 동기화와 블로그 자동 발행은 별도 검토
 - Windows 로컬 실행 우선. macOS 빌드와 검증은 미실시
 
@@ -55,17 +57,57 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 - [ ] 오프라인에서 앱을 닫았다 열어도 저장한 초안이 남고 원본은 그대로임
 - [ ] 실제 글 한 편에서 처음의 의문, 확인한 근거, 조건에 따른 판단을 독자가 따라갈 수 있음
 
+## Windows v0.2 — 탐구를 멈추고 같은 문단에서 이어 쓰기
+
+- 2026-12-14 인터뷰를 바탕으로 로컬 구현과 모의 검증을 마침. 실제 학습에서 사용성 확인 전임
+- 검증할 경험은 새 의문이 생긴 순간에도 안심하고 글을 마친 뒤, 다시 열었을 때 왜 그 질문을 남겼는지 알 수 있는지임
+- Windows에서 기존 원고 한 편과 연결된 비공개 질문으로 처음부터 끝까지 시험함
+
+### 화면과 동작
+
+| 장면 | 작성자의 행동 | Studio에서 확인할 결과 |
+| --- | --- | --- |
+| 시작 | 새 원고나 기존 원고를 열고 오늘 풀 질문을 선택적으로 적음 | 질문이 편집기 옆에 남음. 제목, 목차, 목표 없이도 바로 쓸 수 있음 |
+| 탐구 | 직접 쓴 구절을 선택해 ‘질문 남기기’를 누르고 궁금한 이유를 적음 | 원문은 유지되고 구절에 작은 표시가 생김. 표시를 누르면 해당 질문에 답하거나 보류할 수 있음 |
+| 본론 복귀 | 질문에서 파생 질문을 남긴 뒤 원래 구절로 돌아감 | 처음 질문과 파생 질문의 관계, 작성 시점, 돌아갈 구절을 보존함. 처음 정한 범위는 그대로 유지함 |
+| 마무리 | 편집기에서 ‘오늘은 여기까지’를 선택함 | 처음 질문과 마지막으로 쓰던 문단을 원문으로 보여 줌. 보류한 질문은 접어 두며 답변, 요약 작성, 발행 없이 종료할 수 있음 |
+| 재개 | 앱을 다시 열고 홈에서 해당 원고의 ‘이어 쓰기’를 누름 | 같은 원고와 문단으로 돌아감. 남긴 질문과 당시 구절을 펼쳐 보고 그대로 이어 쓸 수 있음 |
+
+### 구현 전제와 경계
+
+- 원고 한 편을 작업 단위로 삼음. 기존 홈의 질문 기록과 원고 생성 경로도 유지함
+- 질문을 직접 표시하는 방식으로 구현함. AI가 놓친 전제를 스스로 찾아내는 기능은 이번 범위에서 제외함
+- Advisor의 자동 표시, 하브루타와 목차 추천은 `shared/ideas/learning-agents.md`에서 다룸. AI에 전달할 자료 범위, 제안과 원문 구분, 취소와 실패 동작을 별도로 검증해야 함
+- 기록한 질문과 답변의 순서만 보존함. 기록에 없는 동기나 판단 변화는 추정해 채우지 않음
+- 원고 식별자에 연결한 비공개 기록에 질문, 상위 질문, 선택 구절 원문, 위치, 시각, 답변과 보류 상태, 마지막 편집 위치를 저장함
+- 이전 원고를 열 때 관련 기록이 없어도 편집 가능해야 함. 공개 본문과 발행 데이터에 비공개 기록을 포함하지 않음
+
+### 체험판 완료 기준
+
+- [x] 청크 크기 사례에서 본문 구절에 질문과 파생 질문을 남김. 두 질문에 답하지 않고도 마칠 수 있음
+- [ ] 오프라인에서 앱을 닫았다 다시 열어 원고, 마지막 문단, 두 질문의 순서와 연결 이유를 별도 검색 없이 확인함
+- [x] 문단을 옮겨도 처음 기록한 순서를 확인할 수 있음. 원문을 지웠거나 위치가 모호하면 당시 구절을 보존하고 다른 문단에 임의로 붙이지 않음
+- [x] 질문 하나에 답한 뒤 다시 열면 답변은 유지되고 보류한 다른 질문만 남은 질문으로 표시됨
+- [x] 저장 실패 시 마무리 완료로 표시하지 않음. 입력을 유지하고 다시 저장할 수 있음
+- [x] 모의 발행 데이터와 원고 Markdown을 확인해 비공개 질문, 답변, 위치 정보가 섞이지 않았음을 검증함
+
 ## 거쳐 온 길
 
 | 종류 | 내용 | 문서 |
 | --- | --- | --- |
 | 목적 | 기본기를 글로 보여 주려는 이유 | `shared/decisions/studio-purpose.md` |
 | 필수 조건 | 꾸준히 시작하고 다시 이어 가는 기준 | `shared/decisions/learning-habit.md` |
+| 결정 | 원고를 재구성해도 실제 탐구 순서를 남기는 기준 | `shared/decisions/inquiry-history.md` |
+| 설계 제안 | 학습을 마칠 때 남길 결과와 집필을 재개할 단서 | `shared/design/studio-responsibilities.md` |
 | 설계 제안 | 질문부터 초안까지의 화면과 파일 관리 | `shared/design/offline-editor.md` |
 | 아이디어 | 다른 기기에서 원고 이어 쓰기 | `shared/ideas/draft-sync.md` |
 | 아이디어 | 공개할 글과 첨부 파일만 블로그에 전달 | `shared/ideas/blog-export.md` |
 
 ## 결과
+
+- 2026-12-14 Windows v0.2.0 실행 파일과 설치 파일을 빌드하고 버전을 확인함
+- 모의 작업 공간에서 1240px와 760px 화면, 보류와 답변, 문단 이동과 삭제, 저장 실패 후 재시도와 다시 열기를 확인함
+- 목표와 제목 없이 두 질문을 모두 보류한 기록을 파일에서 다시 읽어 커서 위치와 상위 질문 연결을 확인함. 실제 Windows 앱 종료 후 복귀는 별도 확인 필요
 
 - 2026-12-12 기준 별도 저장소와 SiloRoot 작업 공간 구성 확인
 - 2026-12-12 Windows v0.1 앱 구현. 구성과 저장 방식은 `shared/architecture.md`에 기록

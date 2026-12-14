@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/decisions/learning-habit.md]
+related: [shared/requirements/study-to-draft.md, shared/decisions/learning-habit.md, shared/decisions/studio-reading.md, shared/decisions/blog-studio-roles.md]
 ---
 
 # 공부한 내용을 자기 말로 설명하고 판단의 근거를 보여 주기
@@ -27,11 +27,9 @@ related: [shared/requirements/study-to-draft.md, shared/decisions/learning-habit
 
 ## 역할 구분
 
-| 공간 | 맡는 일 |
-| --- | --- |
-| SiloRoot | 공부하면서 생긴 질문, 답변, 검증 기록을 보관 |
-| Tech Studio | 질문을 다시 풀고 근거를 대조하며 공개할 원고를 편집 |
-| Tech Blog | 완성한 글을 독자에게 전달하고 검색과 공유를 지원 |
+- 2026-12-13 읽기와 탐색 범위 확장은 `shared/decisions/studio-reading.md`에서 정함
+- 2026-12-14 두 제품의 역할과 독자 반응을 다시 학습에 활용하는 기준을 `shared/decisions/blog-studio-roles.md`에서 확정함
+- SiloRoot는 공부하면서 생긴 질문, 답변과 검증 기록을 보관함
 
 ## 반영
 

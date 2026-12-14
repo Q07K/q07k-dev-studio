@@ -8,8 +8,17 @@ import {
   X,
   RefreshCw,
   Copy,
+  PencilLine,
+  Link2,
+  Trash2,
 } from "lucide-react";
-import { publication, type Draft, type BlogDraft } from "./model";
+import {
+  publicationChange,
+  publicationResult,
+  type PublicationAction,
+  type Draft,
+  type BlogDraft,
+} from "./model";
 import { Button } from "./ui";
 
 export function ArtworkImage({
@@ -47,10 +56,17 @@ export function ArtworkImage({
 type Review = {
   markdown: string;
   files: string[];
+  deleted: string[];
   token: string;
   initial: boolean;
 };
 const url = "https://q07k.github.io/q07k-dev-blog/posts/";
+const label = {
+  create: "공개 발행",
+  update: "수정 반영",
+  move: "주소 변경",
+  remove: "공개 삭제",
+};
 export function BlogDialog({
   tool,
   draft,
@@ -85,6 +101,26 @@ export function BlogDialog({
   const [deployment, setDeployment] = useState("");
   const images = tool === "images";
   const published = blog.published;
+  const record = published ?? blog.removed;
+  const [action, setAction] = useState<PublicationAction | null>(
+    record ? null : "create",
+  );
+  const [address, setAddress] = useState(published?.slug ?? "");
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (error)
+      ref.current
+        ?.querySelector('[role="alert"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+  function select(next: PublicationAction | null) {
+    setAction(next);
+    setAddress(published?.slug ?? "");
+    setReview(undefined);
+    setConfirmed(false);
+    setError("");
+    ref.current?.scrollTo(0, 0);
+  }
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -121,24 +157,37 @@ export function BlogDialog({
     );
   }
   function send() {
+    if (!action) return;
     void task(
       review ? "GitHub로 전송 중…" : "저장한 원고와 GitHub 확인 중…",
       async () => {
         if (!(await flush()))
           throw Error("원고 저장에 실패했습니다. 저장 상태를 확인하세요.");
-        const post = publication(draft);
+        const change = publicationChange(draft, action, address);
         if (!review) {
-          setReview(await invoke<Review>("review_post", { post }));
+          setReview(await invoke<Review>("review_post", { change }));
           setConfirmed(false);
           ref.current?.scrollTo(0, 0);
         } else if (confirmed) {
-          const sha = await invoke<string>("publish_post", {
-            post,
-            token: review.token,
-          });
-          patch({ published: { slug: post.slug, sha } });
-          setDeployment("GitHub에 전송했습니다. 배포 상태를 확인하세요.");
-          setReview(undefined);
+          setSending(true);
+          setConfirmed(false);
+          try {
+            const sha = await invoke<string>("publish_post", {
+              change,
+              token: review.token,
+            });
+            patch(publicationResult(change, sha));
+            select(null);
+            setDeployment(
+              "GitHub에 전송했습니다. 배포가 끝나야 공개 페이지에 반영됩니다.",
+            );
+            if (!(await flush()))
+              throw Error(
+                "GitHub 전송은 완료됐지만 발행 기록을 저장하지 못했습니다. 원고 저장을 다시 시도하세요.",
+              );
+          } finally {
+            setSending(false);
+          }
         }
       },
     );
@@ -147,6 +196,7 @@ export function BlogDialog({
   return (
     <dialog
       ref={ref}
+      data-sending={sending || undefined}
       className="blogDialog"
       aria-labelledby="blog-title"
       onCancel={(e) => {
@@ -158,11 +208,15 @@ export function BlogDialog({
         <h2 id="blog-title">
           {images
             ? "원고 이미지"
-            : published
-              ? "배포 상태"
+            : !action
+              ? "발행 관리"
               : review
-                ? "공개할 내용 확인"
-                : "블로그 발행"}
+                ? label[action] + " 전 확인"
+                : action === "create"
+                  ? "블로그 발행"
+                  : action === "update"
+                    ? "공개 글 수정"
+                    : label[action]}
         </h2>
         <Button
           size="icon"
@@ -316,15 +370,24 @@ export function BlogDialog({
               ))}
           </div>
         </div>
-      ) : published ? (
+      ) : !action && record ? (
         <div className="toolStack">
-          <h3>{draft.title}</h3>
-          <p role="status">{deployment || "GitHub에 전송된 글입니다."}</p>
-          <p>
-            {url}
-            {published.slug}/
+          <div className="publishSummary">
+            <div>
+              <strong>{draft.title || "제목 없는 글"}</strong>
+              <p>
+                {published ? "글 주소" : "삭제 요청한 주소"} · {url}
+                {record.slug}/
+              </p>
+              <small>커밋 {record.sha}</small>
+            </div>
+          </div>
+          <p role="status">
+            {deployment ||
+              (published
+                ? "마지막으로 전송한 글의 배포 상태를 확인하세요."
+                : "공개 삭제를 전송했습니다. Studio 원고는 그대로 남아 있습니다.")}
           </p>
-          <small>커밋 {published.sha}</small>
           <div className="actions">
             <Button
               variant="outline"
@@ -333,7 +396,7 @@ export function BlogDialog({
                 void task("배포 확인 중…", async () =>
                   setDeployment(
                     await invoke<string>("deployment_status", {
-                      sha: published.sha,
+                      sha: record.sha,
                     }),
                   ),
                 )
@@ -342,139 +405,273 @@ export function BlogDialog({
               <RefreshCw />
               상태 확인
             </Button>
-            <Button
-              onClick={() =>
-                void task("복사 중…", () =>
-                  navigator.clipboard.writeText(url + published.slug + "/"),
-                )
-              }
-            >
-              <Copy />글 주소 복사
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="publishSummary">
-            {blog.thumbnail && (
-              <ArtworkImage
-                id={draft.id}
-                name={blog.thumbnail}
-                alt="글 썸네일"
-              />
+            {published && (
+              <Button
+                disabled={working}
+                onClick={() =>
+                  void task("복사 중…", () =>
+                    navigator.clipboard.writeText(url + published.slug + "/"),
+                  )
+                }
+              >
+                <Copy />글 주소 복사
+              </Button>
             )}
-            <div>
-              <strong>{draft.title || "제목 없는 글"}</strong>
-              <p>Q07K.dev Blog · Q07K · main</p>
-              {!blog.thumbnail && <small>기본 썸네일 사용</small>}
-            </div>
           </div>
-          {review ? (
-            <div className="toolStack">
-              {review.initial && (
-                <p className="notice">
-                  첫 발행입니다. 사이트 코드와 배포 설정을 함께 올립니다. 예시
-                  글은 제외합니다.
-                </p>
-              )}
-              <details open>
-                <summary>공개 파일 {review.files.length}개</summary>
-                <ul>
-                  {review.files.map((f) => (
-                    <li key={f}>{f}</li>
-                  ))}
-                </ul>
-              </details>
-              <pre>{review.markdown}</pre>
-              <div className="artStrip">
-                {review.files
-                  .filter((f) => f.startsWith("src/assets/studio-"))
-                  .map((file) => (
-                    <ArtworkImage
-                      key={file}
-                      id={draft.id}
-                      name={file.slice(11)}
-                      alt="공개할 이미지"
-                    />
-                  ))}
-              </div>
-              <label className="approval">
-                <input
-                  type="checkbox"
-                  disabled={working}
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                본문과 첨부 파일을 확인했습니다. 공개 저장소에 커밋하고 배포를
-                시작합니다.
-              </label>
+          {published ? (
+            <div className="publicationChoices">
+              <Button
+                variant="outline"
+                disabled={working}
+                onClick={() => select("update")}
+              >
+                <PencilLine />글 수정
+              </Button>
+              <span>
+                현재 원고와 요약, 태그, 이미지를 같은 주소에 반영합니다.
+              </span>
+              <Button
+                variant="outline"
+                disabled={working}
+                onClick={() => select("move")}
+              >
+                <Link2 />
+                주소 변경
+              </Button>
+              <span>
+                공개된 글만 새 주소로 옮깁니다. 원고 수정분은 제외합니다.
+              </span>
+              <Button
+                variant="outline"
+                className="removePublic"
+                disabled={working}
+                onClick={() => select("remove")}
+              >
+                <Trash2 />
+                공개 삭제
+              </Button>
+              <span>블로그에서 글과 주소를 내립니다. 원고는 보관합니다.</span>
             </div>
           ) : (
-            <div className="toolStack">
+            <Button
+              variant="primary"
+              disabled={working}
+              onClick={() => select("create")}
+            >
+              다시 발행
+            </Button>
+          )}
+        </div>
+      ) : (
+        action && (
+          <>
+            {action === "move" || action === "remove" ? (
+              <div className="toolStack">
+                <div className="publishSummary">
+                  <div>
+                    <strong>
+                      {action === "move" ? "기존 주소" : "삭제할 공개 주소"}
+                    </strong>
+                    <p>
+                      {url}
+                      {published?.slug}/
+                    </p>
+                    {action === "move" && review && (
+                      <>
+                        <strong>새 주소</strong>
+                        <p>
+                          {url}
+                          {address.trim()}/
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <p className="notice">
+                  {action === "move"
+                    ? "공개된 원문을 그대로 옮깁니다. 기존 주소는 연결되지 않으며 새 주소에 이전 댓글이 표시되지 않을 수 있습니다."
+                    : "배포 후 블로그에서 글과 주소가 사라집니다. Studio 원고, 공개 이미지, Git 기록과 댓글은 남습니다."}{" "}
+                  다른 글에서 이 주소를 연결했다면 링크를 먼저 정리하세요.
+                </p>
+              </div>
+            ) : (
+              <div className="publishSummary">
+                {blog.thumbnail && (
+                  <ArtworkImage
+                    id={draft.id}
+                    name={blog.thumbnail}
+                    alt="글 썸네일"
+                  />
+                )}
+                <div>
+                  <strong>{draft.title || "제목 없는 글"}</strong>
+                  <p>Q07K.dev Blog · Q07K · main</p>
+                  {action === "update" && (
+                    <p>
+                      {url}
+                      {published?.slug}/
+                    </p>
+                  )}
+                  {!blog.thumbnail && <small>기본 썸네일 사용</small>}
+                </div>
+              </div>
+            )}
+            {review ? (
+              <div className="toolStack">
+                {review.initial && (
+                  <p className="notice">
+                    첫 발행입니다. 사이트 코드와 배포 설정을 함께 올립니다. 예시
+                    글은 제외합니다.
+                  </p>
+                )}
+                <details open>
+                  <summary>
+                    변경 파일 {review.files.length + review.deleted.length}개
+                  </summary>
+                  <ul>
+                    {review.deleted.map((f) => (
+                      <li key={f}>삭제 · {f}</li>
+                    ))}
+                    {review.files.map((f) => (
+                      <li key={f}>
+                        {action === "update" && f.startsWith("src/posts/")
+                          ? "수정"
+                          : "추가"}{" "}
+                        · {f}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                <pre>{review.markdown}</pre>
+                <div className="artStrip">
+                  {review.files
+                    .filter((f) => f.startsWith("src/assets/studio-"))
+                    .map((file) => (
+                      <ArtworkImage
+                        key={file}
+                        id={draft.id}
+                        name={file.slice(11)}
+                        alt="공개할 이미지"
+                      />
+                    ))}
+                </div>
+                <label className="approval">
+                  <input
+                    type="checkbox"
+                    disabled={working}
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  {action === "remove"
+                    ? "위 주소와 공개 원문을 확인했습니다. 블로그에서 이 글을 내립니다."
+                    : action === "move"
+                      ? "두 주소를 확인했습니다. 기존 주소를 삭제하고 새 주소로 배포합니다."
+                      : "본문과 첨부 파일을 확인했습니다. 공개 저장소에 커밋하고 배포를 시작합니다."}
+                </label>
+              </div>
+            ) : action === "move" ? (
               <label>
-                글 주소
+                새 글 주소
                 <input
                   className="field"
                   maxLength={90}
                   disabled={working}
-                  placeholder="cache-keys"
-                  value={blog.slug}
-                  onChange={(e) => patch({ slug: e.target.value })}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
                 />
+                <small>
+                  {url}
+                  {address.trim() || "…"}/
+                </small>
               </label>
-              <small>
-                {url}
-                {blog.slug || "…"}/
-              </small>
-              <label>
-                요약
-                <textarea
-                  rows={3}
-                  className="field"
-                  disabled={working}
-                  placeholder="목록과 글 첫 문단에 보여 줄 핵심 내용을 적어 주세요."
-                  value={blog.description}
-                  onChange={(e) => patch({ description: e.target.value })}
-                />
-              </label>
-              <label>
-                태그
-                <input
-                  className="field"
-                  disabled={working}
-                  placeholder="HTTP, 캐시"
-                  value={blog.topics}
-                  onChange={(e) => patch({ topics: e.target.value })}
-                />
-              </label>
-              <small>
-                태그는 쉼표로 구분합니다. 참고 노트와 개인 기록은 제외되며
-                본문에 직접 쓴 내용은 공개됩니다.
-              </small>
-            </div>
-          )}
-          <div className="actions justify-end">
-            {review && (
-              <Button
-                disabled={working}
-                onClick={() => {
-                  setReview(undefined);
-                  setError("");
-                }}
-              >
-                돌아가기
-              </Button>
+            ) : (
+              action !== "remove" && (
+                <div className="toolStack">
+                  {action === "create" && (
+                    <>
+                      <label>
+                        글 주소
+                        <input
+                          className="field"
+                          maxLength={90}
+                          disabled={working}
+                          placeholder="cache-keys"
+                          value={blog.slug}
+                          onChange={(e) => patch({ slug: e.target.value })}
+                        />
+                      </label>
+                      <small>
+                        {url}
+                        {blog.slug || "…"}/
+                      </small>
+                    </>
+                  )}
+                  <label>
+                    요약
+                    <textarea
+                      rows={3}
+                      className="field"
+                      disabled={working}
+                      placeholder="목록과 글 첫 문단에 보여 줄 핵심 내용을 적어 주세요."
+                      value={blog.description}
+                      onChange={(e) => patch({ description: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    태그
+                    <input
+                      className="field"
+                      disabled={working}
+                      placeholder="HTTP, 캐시"
+                      value={blog.topics}
+                      onChange={(e) => patch({ topics: e.target.value })}
+                    />
+                  </label>
+                  <small>
+                    태그는 쉼표로 구분합니다. 참고 노트와 개인 기록은 제외되며
+                    본문에 직접 쓴 내용은 공개됩니다.
+                  </small>
+                </div>
+              )
             )}
-            <Button
-              variant="primary"
-              disabled={working || (!!review && !confirmed)}
-              onClick={send}
-            >
-              <Send />
-              {review ? "공개 발행" : "발행 전 검토"}
-            </Button>
-          </div>
-        </>
+            <div className="actions justify-end">
+              {(review || record) && (
+                <Button
+                  disabled={working}
+                  onClick={() => {
+                    if (review) setReview(undefined);
+                    else select(null);
+                    setConfirmed(false);
+                    setError("");
+                    ref.current?.scrollTo(0, 0);
+                  }}
+                >
+                  돌아가기
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                className={
+                  action === "remove" && review ? "confirmRemoval" : ""
+                }
+                disabled={
+                  working ||
+                  (!!review && !confirmed) ||
+                  (action === "move" &&
+                    (!address.trim() || address.trim() === published?.slug))
+                }
+                onClick={send}
+              >
+                {action === "remove" ? <Trash2 /> : <Send />}
+                {review
+                  ? label[action]
+                  : action === "create"
+                    ? "발행 전 검토"
+                    : label[action] + " 전 검토"}
+              </Button>
+            </div>
+          </>
+        )
       )}
       {working && <p role="status">{busy}</p>}
       {error && (

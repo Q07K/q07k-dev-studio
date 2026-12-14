@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   draftText,
   publication,
+  publicationChange,
+  publicationResult,
   parseDraft,
   library,
   prompts,
@@ -39,6 +41,50 @@ test("blog metadata survives reopening, only public fields leave Studio", () => 
     topics: ["캐시", "HTTP"],
     thumbnail: "a.png",
   });
+});
+
+test("publication management separates public paths from unpublished draft content", () => {
+  const published = { slug: "old", sha: "a".repeat(40) };
+  const draft = {
+    id: "x",
+    title: "변경한 제목",
+    body: "비공개 편집 중",
+    refs: ["내 노트"],
+    time: 1,
+    blog: {
+      published,
+      slug: "different",
+      topics: "HTTP",
+      description: "새 요약",
+      images: [],
+    },
+  };
+  const reopen = () => parseDraft({ name: "x.md", text: draftText(draft) });
+  assert.throws(() => publicationChange(draft, "create", ""));
+  const update = publicationChange(draft, "update", "");
+  assert.equal(update.post.slug, "old");
+  assert.equal(update.post.body, draft.body);
+  const move = publicationChange(draft, "move", " new ");
+  assert.deepEqual(move, { kind: "move", published, slug: "new" });
+  Object.assign(draft.blog, publicationResult(move, "b".repeat(40)));
+  const moved = reopen();
+  assert.equal(moved.body, draft.body);
+  assert.equal(moved.blog.slug, "new");
+  const remove = publicationChange(moved, "remove", "");
+  assert.deepEqual(remove, {
+    kind: "remove",
+    published: { slug: "new", sha: "b".repeat(40) },
+  });
+  Object.assign(draft.blog, publicationResult(remove, "c".repeat(40)));
+  const removed = reopen();
+  assert.equal(removed.blog.published, undefined);
+  assert.deepEqual(removed.blog.removed, { slug: "new", sha: "c".repeat(40) });
+  assert.deepEqual(removed.refs, draft.refs);
+  assert.throws(() => publicationChange(removed, "remove", ""));
+  const create = publicationChange(removed, "create", "");
+  Object.assign(draft.blog, publicationResult(create, "d".repeat(40)));
+  assert.equal(reopen().blog.removed, undefined);
+  assert.equal(reopen().blog.published.sha, "d".repeat(40));
 });
 
 test("SiloRoot lists only study notes and isolates broken YAML", () => {

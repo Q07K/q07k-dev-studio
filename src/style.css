@@ -1307,6 +1307,26 @@ main.editing {
   color: var(--accent);
   white-space: pre-wrap;
 }
+.blogDialog .notice {
+  margin: 0;
+}
+.blogDialog .artStrip:empty {
+  display: none;
+}
+@media (max-height: 640px) {
+  .blogDialog[open] {
+    padding: 18px;
+    max-height: 93vh;
+    gap: 10px;
+  }
+  .blogDialog .toolStack {
+    gap: 10px;
+  }
+  .blogDialog .notice,
+  .blogDialog .publishSummary {
+    padding: 10px 12px;
+  }
+}
 .blogDialog .field {
   display: block;
   width: 100%;
@@ -1380,6 +1400,24 @@ main.editing {
   aspect-ratio: 1.5;
   object-fit: cover;
   border-radius: 7px;
+}
+.publicationChoices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+}
+.publicationChoices button {
+  color: var(--ink);
+}
+.publicationChoices .removePublic {
+  color: light-dark(#b72f23, #ff9a8e);
+}
+.blogDialog .confirmRemoval {
+  background: #b72f23;
 }
 .blogDialog pre,
 .blogDialog ul {

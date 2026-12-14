@@ -34,6 +34,7 @@ import { Button, Group, Head, StudioBrand } from "./ui";
 import { SettingsPanel, SettingsSidebar, type SettingsPage } from "./Settings";
 import { WindowBar } from "./WindowBar";
 import { Artwork } from "./Artwork";
+import { initialStudy, outstanding, type Study } from "./study";
 import {
   type Workspace,
   type Journal,
@@ -133,6 +134,12 @@ function DeleteDraftDialog({
           원고를 저장 폴더 안의 <code>trash</code> 폴더로 옮겨요. 참고 노트와
           공부 기록은 그대로 남아요.
         </p>
+        {draft.blog?.published && (
+          <p className="red">
+            블로그의 공개 글은 남아요. 공개 글도 내리려면 먼저 편집 화면의 ‘발행
+            관리’에서 ‘공개 삭제’를 선택하세요.
+          </p>
+        )}
       </div>
       {error && (
         <p role="alert" className="red">
@@ -221,6 +228,16 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   const pinned = journal.pins.some((p) => promptKey(p) === key);
   const visibleRefs = notes.filter((n) => current.refs.includes(n.id));
   const last = journal.history[0];
+  const recentDraft =
+    drafts.find((d) => d.id === journal.lastDraft && journal.studies?.[d.id]) ??
+    drafts
+      .filter((d) => journal.studies?.[d.id]?.finishedAt)
+      .sort(
+        (a, b) =>
+          journal.studies![b.id].finishedAt! -
+          journal.studies![a.id].finishedAt!,
+      )[0];
+  const recentStudy = recentDraft && journal.studies?.[recentDraft.id];
   const fails = status.startsWith("저장 실패");
   async function recover() {
     try {
@@ -321,10 +338,49 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     const rest = journal.pins.filter((x) => promptKey(x) !== promptKey(p));
     update({ pins: rest.length === journal.pins.length ? [p, ...rest] : rest });
   }
-  function writeDraft(d: Draft) {
+  function writeDraft(d: Draft, position?: Study["position"]) {
     queue.put(d.id + ".md", draftText(d));
     setDrafts((old) => [d, ...old.filter((x) => x.id !== d.id)]);
-    update({ lastDraft: d.id, writing: true }, "원고 작성");
+    const studies = state.current.studies;
+    const prior = studies?.[d.id] ?? initialStudy;
+    update(
+      {
+        lastDraft: d.id,
+        writing: true,
+        ...(position
+          ? {
+              studies: {
+                ...studies,
+                [d.id]: { ...prior, finishedAt: undefined, position },
+              },
+            }
+          : {}),
+      },
+      "원고 작성",
+    );
+  }
+  function saveStudy(d: Draft, patch: Partial<Study>) {
+    const studies = state.current.studies;
+    const prior = studies?.[d.id] ?? initialStudy;
+    const next = { ...prior, finishedAt: undefined, ...patch };
+    if (!savedDraft) {
+      if (
+        !next.goal.trim() &&
+        !next.pending?.text.trim() &&
+        !next.pending?.reason.trim() &&
+        !next.questions.length
+      )
+        return;
+      writeDraft(d);
+    }
+    update(
+      {
+        studies: { ...studies, [d.id]: next },
+        lastDraft: d.id,
+        writing: !next.finishedAt,
+      },
+      patch.questions ? "탐구 기록" : undefined,
+    );
   }
   async function deleteDraft(draft: Draft) {
     await queue.deleteDraft(draft.id, (name, revision) =>
@@ -407,7 +463,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     let closing = false;
     const stop = win.onCloseRequested(async (e) => {
       e.preventDefault();
-      if (closing) return;
+      if (closing || document.querySelector("dialog[data-sending]")) return;
       closing = true;
       if (await queue.flush()) await win.destroy();
       closing = false;
@@ -564,6 +620,50 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
 
   const home = (
     <>
+      <section className="studyHome">
+        <span className="studySymbol">
+          <NotebookPen />
+        </span>
+        {recentStudy && recentDraft ? (
+          <>
+            <div className="words">
+              <small>
+                지난 학습 · {recentDraft.title || "제목 없는 글"}
+                {outstanding(recentStudy).length > 0
+                  ? " · 남은 질문 " + outstanding(recentStudy).length + "개"
+                  : ""}
+              </small>
+              <strong>
+                {recentStudy.goal ||
+                  recentStudy.position?.excerpt ||
+                  recentStudy.questions.at(-1)?.text ||
+                  "쓰던 자리에서 계속하기"}
+              </strong>
+            </div>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => go("edit", { id: recentDraft.id })}
+            >
+              이어 쓰기
+              <ArrowRight />
+            </Button>
+          </>
+        ) : (
+          <>
+            <div className="words">
+              <strong>공부하며 쓰기</strong>
+              <small>
+                쓰다가 생긴 질문은 문장에 남기고, 그 자리에서 이어 가세요.
+              </small>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => create()}>
+              노트 시작
+              <ArrowRight />
+            </Button>
+          </>
+        )}
+      </section>
       <section className="hero">
         <Artwork />
         {!own && (
@@ -959,6 +1059,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               <Editor
                 key={id}
                 draft={active}
+                study={journal.studies?.[active.id] ?? initialStudy}
+                saveStudy={(patch) => saveStudy(active, patch)}
+                onFinish={() => go("home")}
                 notes={notes}
                 update={writeDraft}
                 flush={() => queue.flush()}

@@ -259,7 +259,7 @@ pub async fn enable_pages(storage: State<'_, Storage>) -> Result<()> {
     Ok(())
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Post {
     id: String,
     slug: String,
@@ -271,9 +271,23 @@ pub struct Post {
 }
 type Files = BTreeMap<String, Vec<u8>>;
 
-fn public_files(root: &Path, post: &Post, date: &str) -> Result<(String, Files)> {
-    let mut files = Files::new();
-    let slug = &post.slug;
+#[derive(Clone, Deserialize)]
+pub struct Published {
+    slug: String,
+    sha: String,
+}
+
+// A move or removal must never publish private edits to the local draft.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Change {
+    Create { post: Post },
+    Update { published: Published, post: Post },
+    Move { published: Published, slug: String },
+    Remove { published: Published },
+}
+
+fn post_path(slug: &str) -> Result<String> {
     if slug.len() > 90
         || !Regex::new("^[a-z0-9]+(-[a-z0-9]+)*$")
             .unwrap()
@@ -281,6 +295,12 @@ fn public_files(root: &Path, post: &Post, date: &str) -> Result<(String, Files)>
     {
         return Err("글 주소에 영문 소문자, 숫자와 단어 사이의 하이픈만 사용하세요.".into());
     }
+    Ok(format!("src/posts/{slug}.md"))
+}
+
+fn public_files(root: &Path, post: &Post, date: &str) -> Result<(String, Files)> {
+    let mut files = Files::new();
+    let path = post_path(&post.slug)?;
     if post.title.trim().is_empty()
         || post.description.trim().is_empty()
         || post.body.trim().is_empty()
@@ -330,7 +350,7 @@ fn public_files(root: &Path, post: &Post, date: &str) -> Result<(String, Files)>
     }
     markdown.push_str("---\n");
     markdown.push_str(&post.body);
-    files.insert(format!("src/posts/{slug}.md"), markdown.as_bytes().to_vec());
+    files.insert(path, markdown.as_bytes().to_vec());
     Ok((markdown, files))
 }
 
@@ -363,10 +383,32 @@ fn add_site(dir: &Path, files: &mut Files) -> Result<()> {
 pub struct Review {
     markdown: String,
     files: Vec<String>,
+    deleted: Vec<String>,
     initial: bool,
     token: String,
 }
-fn prepare(root: &Path, gh: &Github, post: &Post) -> Result<(Review, Value)> {
+
+fn current_post(gh: &Github, head: &str, path: &str) -> Result<(String, String)> {
+    // Pin both reads to the reviewed tree. Other posts can change independently.
+    let commits = gh.read(&format!("/commits?sha={head}&path={path}&per_page=1"))?;
+    let latest = commits[0]["sha"]
+        .as_str()
+        .ok_or("글의 마지막 커밋을 찾지 못했습니다.")?;
+    let file = gh.read(&format!("/contents/{path}?ref={head}"))?;
+    if file["type"] != "file" || file["encoding"] != "base64" {
+        return Err("공개 원문을 읽을 수 없습니다. 파일 형식과 크기를 확인하세요.".into());
+    }
+    let encoded = file["content"].as_str().ok_or("공개 원문이 없습니다.")?;
+    let bytes = STANDARD
+        .decode(encoded.replace(['\r', '\n'], ""))
+        .map_err(message)?;
+    Ok((
+        latest.to_string(),
+        String::from_utf8(bytes).map_err(message)?,
+    ))
+}
+
+fn prepare(root: &Path, gh: &Github, change: &Change) -> Result<(Review, Value)> {
     if gh.pages()? != "workflow" {
         return Err("설정 → GitHub CLI에서 GitHub Pages를 먼저 설정하세요.".into());
     }
@@ -374,29 +416,106 @@ fn prepare(root: &Path, gh: &Github, post: &Post) -> Result<(Review, Value)> {
     if bootstrap(&remote)? && gh.workflow_scope()? == Some(false) {
         return Err("설정 → GitHub CLI에서 첫 배포에 필요한 workflow 권한을 승인하세요.".into());
     }
-    plan(root, &gh.dir, post, &head, &remote)
+    plan(root, &gh.dir, change, &head, &remote, |path| {
+        current_post(gh, &head, path)
+    })
 }
 
 fn plan(
     root: &Path,
     dir: &Path,
-    post: &Post,
+    change: &Change,
     head: &str,
     remote: &BTreeSet<String>,
+    read: impl FnOnce(&str) -> Result<(String, String)>,
 ) -> Result<(Review, Value)> {
-    let (markdown, mut files) = public_files(
-        root,
-        post,
-        &chrono::Local::now().format("%Y-%m-%d").to_string(),
-    )?;
     let initial = bootstrap(remote)?;
-    if initial {
-        add_site(dir, &mut files)?;
-    }
-    if remote.contains(&format!("src/posts/{}.md", post.slug)) {
-        return Err("이미 발행한 주소입니다. 기존 글은 덮어쓰지 않습니다.".into());
-    }
-    files.retain(|name, _| !remote.contains(name));
+    let today = chrono::Local::now().date_naive();
+    let new_path = |slug: &str| -> Result<String> {
+        let path = post_path(slug)?;
+        // Both names would generate posts/index.html instead of a post subdirectory.
+        if matches!(slug, "index" | "posts") {
+            return Err("index와 posts는 글 주소로 사용할 수 없습니다.".into());
+        }
+        if remote.contains(&path) || remote.contains(&format!("src/posts/{slug}")) {
+            return Err("이미 사용 중인 글 주소입니다. 다른 주소를 입력하세요.".into());
+        }
+        Ok(path)
+    };
+    let existing = |published: &Published| -> Result<(String, String)> {
+        let path = post_path(&published.slug)?;
+        if !remote.contains(&path)
+            || !Regex::new("^[0-9a-f]{40}$")
+                .unwrap()
+                .is_match(&published.sha)
+        {
+            return Err("발행 기록과 일치하는 글이 없습니다. 저장소를 확인하세요.".into());
+        }
+        let (latest, markdown) = read(&path)?;
+        if latest != published.sha {
+            return Err(
+                "마지막 발행 이후 GitHub에서 이 글이 바뀌었습니다. 원문과 발행 기록을 확인하세요."
+                    .into(),
+            );
+        }
+        Ok((path, markdown))
+    };
+    let mut deleted = vec![];
+    let (headline, markdown, mut files) = match change {
+        Change::Create { post } => {
+            new_path(&post.slug)?;
+            let (md, mut files) = public_files(root, post, &today.to_string())?;
+            if initial {
+                add_site(dir, &mut files)?;
+            }
+            (format!("Publish {}", post.slug), md, files)
+        }
+        Change::Update { published, post } => {
+            if published.slug != post.slug {
+                return Err("주소 변경은 발행 관리에서 따로 진행하세요.".into());
+            }
+            let (path, original) = existing(published)?;
+            let mut lines = original.lines();
+            if lines.next() != Some("---") {
+                return Err("공개 글의 머리말을 확인하세요.".into());
+            }
+            let date = lines
+                .take_while(|line| *line != "---")
+                .find_map(|line| line.strip_prefix("date: "))
+                .and_then(|s| s.parse::<chrono::NaiveDate>().ok())
+                .ok_or("기존 발행일을 확인할 수 없습니다.")?;
+            if date > today {
+                return Err("컴퓨터의 날짜가 발행일보다 이릅니다.".into());
+            }
+            let (md, mut files) = public_files(root, post, &date.to_string())?;
+            let updated = md.replacen("\ntopics:", &format!("\nupdated: {today}\ntopics:"), 1);
+            let previous = original
+                .split_once("\n---\n")
+                .and_then(|(header, _)| header.lines().find(|line| line.starts_with("updated: ")));
+            let unchanged = previous.map_or_else(
+                || original == md,
+                |line| original.replacen(&format!("\n{line}\n"), "\n", 1) == md,
+            );
+            if unchanged {
+                return Err("이미 공개한 내용과 같습니다.".into());
+            }
+            files.insert(path, updated.as_bytes().to_vec());
+            (format!("Update {}", post.slug), updated, files)
+        }
+        Change::Move { published, slug } => {
+            let target = new_path(slug)?;
+            let (path, md) = existing(published)?;
+            deleted.push(path);
+            let files = Files::from([(target, md.as_bytes().to_vec())]);
+            (format!("Move {} to {slug}", published.slug), md, files)
+        }
+        Change::Remove { published } => {
+            let (path, md) = existing(published)?;
+            deleted.push(path);
+            (format!("Unpublish {}", published.slug), md, Files::new())
+        }
+    };
+    files.retain(|name, _| name.starts_with("src/posts/") || !remote.contains(name));
     if files.values().map(Vec::len).sum::<usize>() > 24 * 1024 * 1024 {
         return Err("첨부 파일을 포함해 24MB 이하로 줄여 주세요.".into());
     }
@@ -408,8 +527,9 @@ fn plan(
         "query":"mutation Publish($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input:$input) { commit { oid } } }",
         "variables":{"input":{
             "branch":{"repositoryNameWithOwner":REPO,"branchName":"main"},
-            "expectedHeadOid":head,"message":{"headline":format!("Publish {}",post.slug)},
-            "fileChanges":{"additions":additions}
+            "expectedHeadOid":head,"message":{"headline":headline},
+            "fileChanges":{"additions":additions,
+                "deletions":deleted.iter().map(|path|json!({"path":path})).collect::<Vec<_>>()}
         }}
     });
     let token = hash(&serde_json::to_vec(&request).map_err(message)?);
@@ -417,6 +537,7 @@ fn plan(
         Review {
             markdown,
             files: files.into_keys().collect(),
+            deleted,
             initial,
             token,
         },
@@ -425,21 +546,21 @@ fn plan(
 }
 
 #[tauri::command]
-pub async fn review_post(storage: State<'_, Storage>, post: Post) -> Result<Review> {
+pub async fn review_post(storage: State<'_, Storage>, change: Change) -> Result<Review> {
     let root = &storage.0;
     let gh = Github::connect(root)?;
-    Ok(prepare(root, &gh, &post)?.0)
+    Ok(prepare(root, &gh, &change)?.0)
 }
 
 #[tauri::command]
 pub async fn publish_post(
     storage: State<'_, Storage>,
-    post: Post,
+    change: Change,
     token: String,
 ) -> Result<String> {
     let root = &storage.0;
     let gh = Github::connect(root)?;
-    let (review, request) = prepare(root, &gh, &post)?;
+    let (review, request) = prepare(root, &gh, &change)?;
     if token != review.token {
         return Err("검토 이후 글이나 원격 파일이 바뀌었습니다. 다시 검토하세요.".into());
     }
@@ -504,7 +625,14 @@ mod tests {
         let mut remote: BTreeSet<_> = SITE.iter().map(|s| s.to_string()).collect();
         let mut post = sample();
         let make = |p: &Post, head: &str, files: &BTreeSet<String>| {
-            plan(tmp.path(), tmp.path(), p, head, files)
+            plan(
+                tmp.path(),
+                tmp.path(),
+                &Change::Create { post: p.clone() },
+                head,
+                files,
+                |_| unreachable!(),
+            )
         };
         let (review, request) = make(&post, "a", &remote).unwrap();
         assert_eq!(review.files, ["src/posts/cache-keys.md"]);
@@ -517,6 +645,87 @@ mod tests {
         assert!(make(&post, "a", &remote).is_err());
         assert!(bootstrap(&BTreeSet::from(["other.md".to_owned()])).is_err());
     }
+    #[test]
+    fn change_only_the_reviewed_post_and_preserve_the_public_version_on_move() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut remote: BTreeSet<_> = SITE.iter().map(|s| s.to_string()).collect();
+        let old = "src/posts/cache-keys.md";
+        remote.insert(old.into());
+        remote.insert("src/posts/occupied.md".into());
+        let mut post = sample();
+        let published = Published {
+            slug: post.slug.clone(),
+            sha: "a".repeat(40),
+        };
+        let original = public_files(tmp.path(), &post, "2024-01-02").unwrap().0;
+        let make = |change: &Change, head: &str| {
+            plan(tmp.path(), tmp.path(), change, head, &remote, |path| {
+                assert_eq!(path, old);
+                Ok((published.sha.clone(), original.clone()))
+            })
+        };
+        let update = |post: &Post| Change::Update {
+            published: published.clone(),
+            post: post.clone(),
+        };
+        assert!(make(&update(&post), "a").is_err());
+        post.body.push_str("\n수정한 본문");
+        let (review, request) = make(&update(&post), "a").unwrap();
+        assert!(review.markdown.contains("date: 2024-01-02\nupdated: "));
+        assert!(review.markdown.ends_with(&post.body));
+        assert_eq!(review.files, [old]);
+        let changes = &request["variables"]["input"]["fileChanges"];
+        assert_eq!(changes["deletions"], json!([]));
+        assert_eq!(
+            changes["additions"][0]["contents"],
+            STANDARD.encode(&review.markdown)
+        );
+        post.slug = "other".into();
+        assert!(make(&update(&post), "a").is_err());
+        let moving = |slug: &str| Change::Move {
+            published: published.clone(),
+            slug: slug.into(),
+        };
+        for slug in ["occupied", "cache-keys", "../bad", "index", "posts", ""] {
+            assert!(make(&moving(slug), "a").is_err());
+        }
+        let (moved, request) = make(&moving("new"), "a").unwrap();
+        assert_eq!(moved.markdown, original);
+        assert_eq!(moved.deleted, [old]);
+        assert_eq!(moved.files, ["src/posts/new.md"]);
+        let changes = &request["variables"]["input"]["fileChanges"];
+        assert_eq!(changes["deletions"], json!([{"path":old}]));
+        assert_eq!(
+            changes["additions"],
+            json!([{"path":"src/posts/new.md","contents":STANDARD.encode(&original)}])
+        );
+        let remove = Change::Remove {
+            published: published.clone(),
+        };
+        let (removed, request) = make(&remove, "a").unwrap();
+        assert_ne!(removed.token, moved.token);
+        assert_ne!(removed.token, make(&remove, "b").unwrap().0.token);
+        assert_eq!(removed.markdown, original);
+        assert_eq!(
+            request["variables"]["input"]["fileChanges"],
+            json!({"deletions":[{"path":old}],"additions":[]})
+        );
+        for (slug, sha) in [
+            ("../bad", published.sha.clone()),
+            ("missing", published.sha.clone()),
+            ("cache-keys", "b".repeat(40)),
+            ("cache-keys", "".into()),
+        ] {
+            let invalid = Change::Remove {
+                published: Published {
+                    slug: slug.into(),
+                    sha,
+                },
+            };
+            assert!(make(&invalid, "a").is_err());
+        }
+    }
+
     #[test]
     fn block_invalid_paths_and_escape_front_matter() {
         let mut p = sample();
@@ -569,9 +778,10 @@ mod tests {
         let (review, request) = plan(
             tmp.path(),
             &dir,
-            &p,
+            &Change::Create { post: p },
             "head",
             &BTreeSet::from(["README.md".into()]),
+            |_| unreachable!(),
         )
         .unwrap();
         assert!(review.initial);

@@ -2,7 +2,7 @@
 type: idea
 status: 아이디어
 created: 2026-12-12
-related: [shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md]
+related: [shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
 ---
 
 # AI와 공부하고 원고는 직접 쓰기
@@ -11,8 +11,27 @@ related: [shared/design/offline-editor.md, shared/ideas/study-schedule.md, share
 
 ## 원하는 경험
 
+- 공부하며 직접 쓰는 노트가 블로그 초안이 되는 원칙은 `shared/decisions/note-authorship.md`에서 확정함
+
 - 앱 안에서 Codex 또는 Claude Code와 대화하며 모르는 원리부터 공부
 - 스스로 설명하고 근거를 확인한 내용을 자기 말로 작성해 공개
+- 사용자의 관점에서 가설을 발전시키는 역할과 독립적으로 검토하는 역할의 구분은 `shared/ideas/learning-agents.md`에서 검토함
+
+## 첫 화면에서 해 보고 싶은 일
+
+- 2026-12-13 사용자가 현재 Studio에서 문서 열람은 눈에 띄지만 공부하면서 기록하는 과정이 잘 보이지 않는다고 지적함
+- 앱을 열면 AI와 질문을 주고받으며 공부하고 자기 말로 정리하는 일을 먼저 하고 싶다고 답함
+- 현재 홈에서는 질문 하나를 남기면 입력칸이 사라지고 ‘오늘은 여기까지’가 먼저 표시됨
+- 주제를 중심으로 대화와 집필을 함께 이어 가는 구성은 `shared/ideas/topic-workspace.md`에서 검토
+- 교재의 한 대목을 골라 노트 옆에서 질문하고 근거 자료를 확인하는 방식은 `shared/ideas/study-material.md`에서 검토
+
+### 시안에서 시험한 흐름
+
+- 재배포 중 같은 주문이 두 번 저장된 사례에서 워커 로그를 보며 AI에 후속 질문을 하는 상황
+- 대화 옆에서 떠오른 생각을 바로 메모하고 대화를 가린 뒤 혼자 설명하기
+- 처음 생각과 대화 중 메모를 다시 열어 내 설명과 비교하기
+- 다음에 확인할 질문을 남기고 이전 설명을 가린 채 다시 답하기
+- 예시 대화로 화면 전환만 확인함. 실제 AI 연동과 앱 저장 방식은 미정
 
 ## 화면별 제안
 

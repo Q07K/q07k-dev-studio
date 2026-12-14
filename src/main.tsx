@@ -5,6 +5,7 @@ import { StudioBrand } from "./ui";
 import { WindowBar } from "./WindowBar";
 import type { Workspace } from "./model";
 import "./style.css";
+import "./study.css";
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {

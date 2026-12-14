@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import CodeMirror, {
   type ReactCodeMirrorRef,
   EditorView,
+  Decoration,
 } from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import {
@@ -27,11 +28,24 @@ import {
   Trash2,
   ImagePlus,
   Send,
+  Target,
+  MessageCircleQuestion,
+  GitBranch,
+  Check,
 } from "lucide-react";
 import { undo, redo } from "@codemirror/commands";
 import type { Draft, Note } from "./model";
 import { Button } from "./ui";
 import { ArtworkImage, BlogDialog } from "./BlogDialog";
+import { StudyPanel, WrapUp, type Panel } from "./StudyPanel";
+import {
+  locate,
+  passage,
+  position,
+  resumeAt,
+  type Inquiry,
+  type Study,
+} from "./study";
 
 export function Markdown({ body, id }: { body: string; id?: string }) {
   return (
@@ -71,12 +85,18 @@ export function Editor({
   update,
   onDelete,
   flush,
+  study,
+  saveStudy,
+  onFinish,
 }: {
   draft: Draft;
   notes: Note[];
-  update: (d: Draft) => void;
+  update: (d: Draft, position?: Study["position"]) => void;
   onDelete?: () => void;
   flush: () => Promise<boolean>;
+  study: Study;
+  saveStudy: (patch: Partial<Study>) => void;
+  onFinish: () => void;
 }) {
   const [tool, setTool] = useState<"images" | "publish" | null>(null);
   const [mode, setMode] = useState<(typeof modes)[number]>("작성");
@@ -84,17 +104,100 @@ export function Editor({
     [filter, setFilter] = useState(""),
     [active, setActive] = useState(draft.refs[0]);
   const cm = useRef<ReactCodeMirrorRef>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [summary, setSummary] = useState(false);
+  const [hint, setHint] = useState("");
+  const initial = useRef(resumeAt(draft.body, study.position));
+  function openPanel(p: Panel | null) {
+    if (
+      p !== "new" &&
+      study.pending &&
+      !study.pending.text &&
+      !study.pending.reason
+    )
+      saveStudy({ pending: undefined });
+    setPanel(p);
+    setHint("");
+    if (p) {
+      setMode("작성");
+      setRefs(false);
+    }
+  }
+  function ask(parent?: Inquiry) {
+    if (study.pending) {
+      openPanel("new");
+      return;
+    }
+    const v = cm.current?.view;
+    if (!v) return;
+    const { from, to } = v.state.selection.main;
+    const source = parent?.source ?? passage(draft.body, from, to);
+    if (!source.text.trim()) {
+      openPanel(null);
+      setHint(
+        "본문에서 궁금한 구절을 드래그한 뒤 ‘질문 남기기’를 눌러 주세요.",
+      );
+      v.focus();
+      return;
+    }
+    saveStudy({
+      pending: { source, text: "", reason: "", parent: parent?.id },
+    });
+    openPanel("new");
+  }
+  function jump(q: Inquiry) {
+    const from = locate(draft.body, q.source);
+    if (from < 0) return;
+    openPanel(null);
+    requestAnimationFrame(() => {
+      const v = cm.current?.view;
+      if (!v) return;
+      const end = from + q.source.text.length;
+      v.dispatch({
+        selection: { anchor: end },
+        effects: EditorView.scrollIntoView(end, { y: "center" }),
+      });
+      v.focus();
+    });
+  }
+  const marks = study.questions.flatMap((q) => {
+    if (q.parent) return [];
+    const at = locate(draft.body, q.source);
+    if (at < 0) return [];
+    return [
+      Decoration.mark({
+        class: "studyMark",
+        attributes: { "data-inquiry": q.id, title: q.text },
+      }).range(at, at + q.source.text.length),
+    ];
+  });
+  const extensions = [
+    ...extension,
+    EditorView.decorations.of(Decoration.set(marks, true)),
+    EditorView.domEventHandlers({
+      click(event, view) {
+        const id = (event.target as HTMLElement).closest<HTMLElement>(
+          "[data-inquiry]",
+        )?.dataset.inquiry;
+        if (!id || !view.state.selection.main.empty) return false;
+        openPanel({ id });
+        return true;
+      },
+    }),
+  ];
+  const restoreOnOpen = !!study.position;
   const current = notes.find((n) => n.id === active);
   const options = notes.filter(
     (n) =>
       !draft.refs.includes(n.id) &&
       n.title.toLowerCase().includes(filter.toLowerCase()),
   );
-  const patch = (v: Partial<Draft>) =>
-    update({ ...draft, ...v, time: Date.now() });
+  const patch = (v: Partial<Draft>, cursor?: Study["position"]) =>
+    update({ ...draft, ...v, time: Date.now() }, cursor);
   useEffect(() => {
-    if (!draft.body && !draft.title)
-      document.querySelector<HTMLInputElement>(".titleField")?.focus();
+    if (!draft.body && !draft.title && !study.goal) {
+      requestAnimationFrame(() => cm.current?.view?.focus());
+    }
   }, []);
   function wrap(a: string, b: string) {
     const v = cm.current?.view;
@@ -109,6 +212,22 @@ export function Editor({
   }
   return (
     <div className="editor">
+      {summary && (
+        <WrapUp
+          draft={draft}
+          study={study}
+          close={() => setSummary(false)}
+          finish={async () => {
+            saveStudy({ finishedAt: Date.now() });
+            if (!(await flush())) {
+              saveStudy({ finishedAt: undefined });
+              return false;
+            }
+            onFinish();
+            return true;
+          }}
+        />
+      )}
       {tool && (
         <BlogDialog
           tool={tool}
@@ -136,6 +255,7 @@ export function Editor({
           variant={refs ? "muted" : "outline"}
           size="sm"
           onClick={() => {
+            setPanel(null);
             setRefs(!refs);
             if (!refs && mode === "나란히") setMode("작성");
           }}
@@ -157,6 +277,7 @@ export function Editor({
                 variant={mode === m ? "outline" : "ghost"}
                 onClick={() => {
                   setMode(m);
+                  if (m !== "작성") setPanel(null);
                   if (m === "나란히") setRefs(false);
                 }}
               >
@@ -168,7 +289,7 @@ export function Editor({
         </div>
         <Button variant="primary" size="sm" onClick={() => setTool("publish")}>
           <Send />
-          {draft.blog?.published ? "배포 상태" : "발행"}
+          {draft.blog?.published || draft.blog?.removed ? "발행 관리" : "발행"}
         </Button>
         {onDelete && (
           <Button
@@ -182,7 +303,61 @@ export function Editor({
           </Button>
         )}
       </div>
-      <div className={"editGrid " + (refs || mode === "나란히" ? "split" : "")}>
+      {mode !== "미리보기" && (
+        <div className="studyBar">
+          <label>
+            <Target />
+            <input
+              aria-label="오늘의 목표"
+              placeholder="오늘 무엇을 남길까요? (선택)"
+              value={study.goal}
+              onChange={(e) => saveStudy({ goal: e.target.value })}
+            />
+          </label>
+          <Button
+            size="sm"
+            title="구절을 선택한 뒤 질문 남기기"
+            onClick={() => ask()}
+          >
+            <MessageCircleQuestion />
+            {study.pending ? "쓰던 질문" : "질문 남기기"}
+          </Button>
+          <Button
+            size="sm"
+            variant={panel ? "muted" : "ghost"}
+            onClick={() => openPanel(panel ? null : "list")}
+          >
+            <GitBranch />
+            탐구 기록
+            {study.questions.length ? " " + study.questions.length : ""}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!onDelete}
+            onClick={() => {
+              const at = cm.current?.view?.state.selection.main.head ?? 0;
+              saveStudy({ position: position(draft.body, at) });
+              setSummary(true);
+            }}
+          >
+            <Check />
+            오늘은 여기까지
+          </Button>
+        </div>
+      )}
+      {hint && mode !== "미리보기" && (
+        <small role="status" className="studyHelp">
+          {hint}
+        </small>
+      )}
+      <div
+        className={
+          "editGrid " +
+          (refs || mode === "나란히" ? "split" : "") +
+          (panel ? " exploring" : "")
+        }
+      >
         {refs && (
           <aside className="refs">
             <h3>참고 노트</h3>
@@ -289,7 +464,32 @@ export function Editor({
             height="100%"
             theme="none"
             placeholder="지금 떠오르는 생각부터 적어 보세요."
-            extensions={extension}
+            extensions={extensions}
+            selection={{ anchor: initial.current }}
+            onCreateEditor={(v) => {
+              if (restoreOnOpen)
+                requestAnimationFrame(() => {
+                  if (!v.dom.isConnected) return;
+                  v.dispatch({
+                    effects: EditorView.scrollIntoView(initial.current, {
+                      y: "center",
+                    }),
+                  });
+                  v.focus();
+                });
+            }}
+            onUpdate={(vu) => {
+              if (vu.selectionSet && !vu.docChanged) {
+                if (!vu.state.selection.main.empty) setHint("");
+                if (draft.body)
+                  saveStudy({
+                    position: position(
+                      draft.body,
+                      vu.state.selection.main.head,
+                    ),
+                  });
+              }
+            }}
             basicSetup={{
               lineNumbers: false,
               highlightActiveLine: false,
@@ -297,9 +497,22 @@ export function Editor({
               autocompletion: false,
               highlightActiveLineGutter: false,
             }}
-            onChange={(body) => patch({ body })}
+            onChange={(body, vu) => {
+              patch({ body }, position(body, vu.state.selection.main.head));
+            }}
           />
         </div>
+        {panel && (
+          <StudyPanel
+            study={study}
+            body={draft.body}
+            panel={panel}
+            open={openPanel}
+            save={saveStudy}
+            start={ask}
+            jump={jump}
+          />
+        )}
         {mode !== "작성" && (
           <div className="preview">
             <h1>{draft.title || "제목 없는 글"}</h1>

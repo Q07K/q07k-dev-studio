@@ -1,4 +1,5 @@
 import { parse, stringify } from "yaml";
+import type { Study } from "./study";
 
 export interface FileData {
   name: string;
@@ -43,13 +44,48 @@ export interface Draft {
   refs: string[];
   time: number;
 }
+type PublicationRecord = { sha: string; slug: string };
 export interface BlogDraft {
   slug: string;
   description: string;
   topics: string;
   thumbnail?: string;
   images: string[];
-  published?: { sha: string; slug: string };
+  published?: PublicationRecord;
+  removed?: PublicationRecord;
+}
+export type PublicationAction = "create" | "update" | "move" | "remove";
+
+export function publicationChange(
+  draft: Draft,
+  kind: PublicationAction,
+  address: string,
+) {
+  const published = draft.blog?.published;
+  if (kind === "create" && !published)
+    return { kind, post: publication(draft) };
+  if (!published || kind === "create") throw Error("발행 기록을 확인하세요.");
+  if (kind === "remove") return { kind, published };
+  if (kind === "move") return { kind, published, slug: address.trim() };
+  return {
+    kind,
+    published,
+    post: { ...publication(draft), slug: published.slug },
+  };
+}
+
+export function publicationResult(
+  change: ReturnType<typeof publicationChange>,
+  sha: string,
+) {
+  if (change.kind === "remove") {
+    return {
+      published: undefined,
+      removed: { slug: change.published.slug, sha },
+    };
+  }
+  const slug = change.kind === "move" ? change.slug : change.post.slug;
+  return { slug, published: { slug, sha }, removed: undefined };
 }
 export function publication(draft: Draft) {
   const { id, title, body, blog } = draft;
@@ -72,6 +108,7 @@ export function publication(draft: Draft) {
 }
 export interface Journal {
   version: 1;
+  studies?: Record<string, Study>;
   history: Entry[];
   pins: Prompt[];
   prompt: Prompt | null;
@@ -247,6 +284,10 @@ export function parseDraft(f: FileData): Draft {
             images: strings(h.meta.blog.images),
             ...(typeof h.meta.blog.thumbnail === "string"
               ? { thumbnail: h.meta.blog.thumbnail }
+              : {}),
+            ...(typeof h.meta.blog.removed?.sha === "string" &&
+            typeof h.meta.blog.removed?.slug === "string"
+              ? { removed: h.meta.blog.removed }
               : {}),
             ...(typeof h.meta.blog.published?.sha === "string" &&
             typeof h.meta.blog.published?.slug === "string"

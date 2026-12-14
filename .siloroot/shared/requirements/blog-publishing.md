@@ -2,7 +2,7 @@
 type: requirement
 status: 진행 중
 created: 2026-12-13
-related: [shared/ideas/blog-export.md, shared/requirements/article-images.md, shared/decisions/blog-tools.md, shared/architecture.md, shared/roadmap.md]
+related: [shared/ideas/blog-export.md, shared/requirements/article-images.md, shared/decisions/blog-tools.md, shared/architecture.md, shared/roadmap.md, shared/requirements/publication-management.md]
 ---
 
 # Studio에서 새 글을 검토하고 블로그에 게시하기
@@ -16,7 +16,8 @@ related: [shared/ideas/blog-export.md, shared/requirements/article-images.md, sh
 ## 목표와 비목표
 
 - 글 주소, 요약, 태그, 썸네일과 본문을 검토한 뒤 새 글 게시
-- 기존 글 덮어쓰기, PR 관리와 로컬 저장소 동기화 제외
+- 새 글로 기존 주소 덮어쓰기, PR 관리와 로컬 저장소 동기화 제외
+- 발행한 글의 변경과 삭제는 `shared/requirements/publication-management.md`에서 별도로 관리함
 
 ## 거쳐 온 길
 
