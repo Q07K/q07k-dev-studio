@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addQuestion,
+  chatHistory,
   initialStudy,
   passage,
   locate,
@@ -108,6 +109,8 @@ test("legacy journals and public files stay independent of study fields", () => 
   const study = {
     ...initialStudy,
     goal: "비공개 목표",
+    message: "입력 중",
+    chat: [{ id: "q", question: "질문", answer: "비공개 답변" }],
     pending: { text: "비공개 질문", source, reason: "test" },
   };
   const withPrivateFields = {
@@ -120,5 +123,24 @@ test("legacy journals and public files stay independent of study fields", () => 
   assert.deepEqual(
     parseDraft({ name: "test.md", text: draftText(withPrivateFields) }),
     draft,
+  );
+});
+
+test("chat sends only six answered pairs and no other journal fields", () => {
+  const pairs = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    question: String(i),
+    answer: "답",
+    goal: "비공개",
+  }));
+  const history = chatHistory([
+    ...pairs,
+    { id: "8", question: "실패", error: "오류" },
+  ]);
+  assert.equal(history.length, 6);
+  assert.deepEqual(history[0], { question: "1", answer: "답" });
+  assert.deepEqual(
+    chatHistory([{ ...pairs[0], answer: "🔍".repeat(5000) }])[0].answer,
+    "🔍".repeat(4000),
   );
 });

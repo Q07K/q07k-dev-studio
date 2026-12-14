@@ -31,6 +31,7 @@ export function StudyPanel({
   open,
   save,
   start,
+  toChat,
   jump,
 }: {
   study: Study;
@@ -39,6 +40,7 @@ export function StudyPanel({
   open: (p: Panel | null) => void;
   save: SaveStudy;
   start: (parent?: Inquiry) => void;
+  toChat: (text: string) => void;
   jump: (q: Inquiry) => void;
 }) {
   const { questions, pending } = study;
@@ -98,7 +100,7 @@ export function StudyPanel({
         )}
         <h3>
           {panel === "new"
-            ? "질문 남기기"
+            ? "나만의 구절 메모"
             : focused
               ? "질문 살펴보기"
               : "탐구 기록"}
@@ -118,6 +120,19 @@ export function StudyPanel({
             <small className="studyHint">
               <LockKeyhole /> 나만 보는 기록 · 작성 순서
             </small>
+            <details open={!!study.goal || undefined}>
+              <summary>오늘의 목표 (선택)</summary>
+              <textarea
+                aria-label="오늘의 목표"
+                value={study.goal}
+                onChange={(e) => save({ goal: e.target.value })}
+              />
+              {study.goal.trim() && (
+                <Button size="sm" onClick={() => toChat(study.goal)}>
+                  대화창으로 가져오기
+                </Button>
+              )}
+            </details>
             {pending && (
               <Button size="sm" variant="outline" onClick={() => open("new")}>
                 쓰던 질문 계속하기
@@ -181,9 +196,10 @@ export function StudyPanel({
                 }
               />
             </label>
-            <label>
-              탐구하는 이유 <small>선택</small>
+            <details open={!!pending.reason || undefined}>
+              <summary>탐구하는 이유 (선택)</summary>
               <textarea
+                aria-label="탐구하는 이유"
                 rows={2}
                 placeholder="이걸 알면 어떤 판단에 도움이 될까요?"
                 value={pending.reason}
@@ -191,7 +207,7 @@ export function StudyPanel({
                   save({ pending: { ...pending, reason: e.target.value } })
                 }
               />
-            </label>
+            </details>
             <div className="studyActions">
               <Button
                 type="submit"
@@ -221,6 +237,13 @@ export function StudyPanel({
               {when(focused.time)} · {focused.answeredAt ? "답변함" : "보류"}
             </small>
             <h3>{focused.text}</h3>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => toChat(focused.text)}
+            >
+              대화창으로 가져오기
+            </Button>
             {focused.goal && (
               <p>
                 <small>당시 목표</small>

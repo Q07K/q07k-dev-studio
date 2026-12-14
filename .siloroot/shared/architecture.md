@@ -2,12 +2,12 @@
 type: architecture
 status: 사용 중
 created: 2026-12-12
-related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/requirements/article-images.md, shared/requirements/blog-publishing.md, shared/requirements/publication-management.md]
+related: [shared/requirements/study-dialogue.md, shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/requirements/article-images.md, shared/requirements/blog-publishing.md, shared/requirements/publication-management.md]
 ---
 
 # 시스템 개요
 
-- `shared/requirements/study-to-draft.md`의 Windows v0.2 구현
+- Windows v0.3에서 `shared/requirements/study-to-draft.md`의 편집기에 `shared/requirements/study-dialogue.md`의 원고별 AI 대화를 추가함
 
 ## 부품
 
@@ -17,7 +17,7 @@ related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md
 | React와 TypeScript | 공부 노트 분류, 질문과 기록, 검색, 원고 관리 |
 | CodeMirror 6 | 원본 Markdown 편집, 단축키와 실행 취소 |
 | React Markdown과 remark-gfm | 원문과 미리보기 표시. 원격 이미지와 HTML 실행 제외 |
-| Codex CLI | `shared/requirements/article-images.md`의 원고별 그림 생성 |
+| Codex CLI | 원고별 질문 응답과 `shared/requirements/article-images.md`의 그림 생성 |
 | GitHub CLI | `shared/requirements/blog-publishing.md`의 저장소 확인, Pages 설정, 발행과 배포 상태 확인 |
 
 ## 흐름
@@ -25,6 +25,9 @@ related: [shared/requirements/study-to-draft.md, shared/design/offline-editor.md
 - 기본 공부 폴더 또는 사용자가 선택한 폴더에서 Markdown을 읽고 YAML의 type이 study인 문서만 표시
 - 노트는 읽기 전용. 질문과 원고에서 폴더와 상대 경로로 참조하며 연결이 끊기면 원고 내용은 보존
 - 질문, 답변 이력, 임시 입력과 활동 날짜를 앱 전용 작업 폴더의 studio.json에 저장
+- v0.3은 원고별 `studies`에 대화 목록 `chat`과 보내기 전 입력 `message`를 추가함
+- `src/Chat.tsx`에서 전송할 때 질문과 답변을 받은 최근 대화 6쌍까지 Codex CLI에 전달함. 원고 본문과 자료 원문은 자동 전송하지 않음
+- `src-tauri/src/integrations.rs`에서 임시 폴더에 읽기 전용 Codex 세션을 열고 웹 검색을 허용함. 요청 번호로 중지하며 150초를 넘으면 종료함
 - v0.2는 같은 파일의 선택 속성 `studies`에 원고 ID별 목표, 질문과 상위 질문, 작성 중인 질문, 당시 구절, 답변, 시각과 커서 주변 문맥을 저장함
 - `src/study.ts`에서 원문이 고유하게 일치하는지 확인함. `src/Editor.tsx`에서 본문에 점선을 표시하고 `src/StudyPanel.tsx`에서 질문과 마무리 화면을 관리함
 - 이전 편집 위치의 앞뒤 문맥이 달라지면 같은 문맥을 찾아 이동함. 위치를 복원할 수 없으면 처음부터 열고 질문 원문은 유지함

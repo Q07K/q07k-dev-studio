@@ -105,6 +105,10 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 
 ## 결과
 
+- 중복 문구 중 원래 구절만 바뀌면 다른 문장으로 연결되는 사례를 `shared/issues/passage-reassigned.md`에 기록함
+
+- 2026-12-15 첫 집필 중 질문을 등록해도 답을 얻지 못해 중단함. v0.3에서 홈과 질문 흐름을 변경한 범위는 `shared/requirements/study-dialogue.md`에 기록함
+
 - 2026-12-14 Windows v0.2.0 실행 파일과 설치 파일을 빌드하고 버전을 확인함
 - 모의 작업 공간에서 1240px와 760px 화면, 보류와 답변, 문단 이동과 삭제, 저장 실패 후 재시도와 다시 열기를 확인함
 - 목표와 제목 없이 두 질문을 모두 보류한 기록을 파일에서 다시 읽어 커서 위치와 상위 질문 연결을 확인함. 실제 Windows 앱 종료 후 복귀는 별도 확인 필요

@@ -1,6 +1,4 @@
-.studyHome,
 .studyBar,
-.studyBar label,
 .studySide header,
 .studyHint,
 .studyItem small,
@@ -13,37 +11,6 @@
   align-items: center;
   gap: 8px;
 }
-.studyHome {
-  padding: 15px 18px;
-  gap: 14px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  box-shadow: 0 2px 5px var(--shadow);
-}
-.studyHome .words {
-  min-width: 0;
-  flex: 1;
-}
-.studyHome .words > * {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.studySymbol {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  background: var(--soft);
-  color: var(--accent);
-  border-radius: 12px;
-}
-.studySymbol svg {
-  width: 21px;
-  height: 21px;
-}
 .editor {
   container-type: inline-size;
 }
@@ -52,22 +19,144 @@
   gap: 4px;
   flex-wrap: wrap;
 }
-.studyBar label {
-  flex: 1;
-  min-width: 140px;
-  padding: 5px 9px;
-  background: var(--panel);
-  border-radius: 8px;
-  color: var(--accent);
-}
-.studyBar input {
-  min-width: 0;
-  width: 100%;
-  color: var(--ink);
-  font-size: 14px;
-}
 .studyBar button {
   gap: 6px;
+}
+.studyBar button:last-child {
+  margin-left: auto;
+}
+.libraryHint {
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.writingHome .lead {
+  min-height: 235px;
+}
+.exploring .titleField {
+  font-size: clamp(18px, 2.45cqw, 26px);
+  text-overflow: ellipsis;
+}
+.writingHome h1,
+.writingHome p,
+.reuse span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.writingHome p {
+  color: var(--sub);
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-line-clamp: 3;
+}
+.writingHome .actions {
+  margin-top: 24px;
+}
+.chat {
+  min-width: 0;
+}
+.chat header {
+  color: var(--accent);
+}
+.chat .studyScroll {
+  flex: 1;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.welcome {
+  margin-block: auto;
+  padding: 8px 4px;
+}
+.welcome strong {
+  font-size: 16px;
+}
+.welcome p {
+  margin: 6px 0;
+  color: var(--sub);
+  line-height: 1.65;
+}
+.reuse {
+  margin-top: 12px;
+  text-align: left;
+  padding: 10px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.reuse:hover {
+  border-color: var(--accent);
+}
+.reuse small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+.bubble {
+  white-space: pre-wrap;
+  padding: 9px 13px;
+  background: var(--soft);
+  border-radius: 14px 14px 3px 14px;
+  width: fit-content;
+  max-width: 94%;
+  margin: 0 0 12px auto;
+}
+.chat .prose {
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+.sourceUrl {
+  display: block;
+  user-select: all;
+  color: var(--quiet);
+}
+.chatFoot {
+  padding: 10px;
+  border-top: 1px solid var(--line);
+}
+.chatFoot small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--quiet);
+}
+.chatFoot > small {
+  margin: 8px 3px 0;
+}
+.composeAI {
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.composeAI:focus-within {
+  border-color: var(--accent);
+}
+.composeAI > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chat .composeAI textarea {
+  min-height: 46px;
+  max-height: 15vh;
+  padding: 2px;
+  margin: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+.studySide summary {
+  cursor: pointer;
+}
+.studySide small[role="alert"] {
+  color: var(--accent);
+  display: block;
+  margin-bottom: 8px;
 }
 .studyBar svg,
 .studySide svg,
@@ -248,9 +337,6 @@
   border-top: 1px solid var(--line);
 }
 @container (max-width:636px) {
-  .studyBar label {
-    flex-basis: 100%;
-  }
   .studyBar button:last-child {
     margin-left: auto;
   }

@@ -1,11 +1,13 @@
 ---
 type: idea
-status: 아이디어
+status: 진행 중
 created: 2026-12-12
-related: [shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
+related: [shared/requirements/study-dialogue.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
 ---
 
 # AI와 공부하고 원고는 직접 쓰기
+
+- 2026-12-15 원고 옆 대화부터 구현함. 범위와 결과는 `shared/requirements/study-dialogue.md`에 기록함
 
 - `shared/design/offline-editor.md`의 첫 답 작성과 원문 대조 사이에 대화를 넣을지 논의하며 나온 아이디어
 

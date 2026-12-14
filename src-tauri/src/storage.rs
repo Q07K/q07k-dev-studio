@@ -293,6 +293,7 @@ fn open_folder(storage: State<'_, Storage>) -> Result<()> {
 pub fn run() {
     use crate::{integrations::*, publishing::*};
     tauri::Builder::default()
+        .manage(Chats::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -316,6 +317,8 @@ pub fn run() {
             connections,
             choose_connection,
             check_codex,
+            ask_codex,
+            stop_chat,
             generate_art,
             import_art,
             load_art,

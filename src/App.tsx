@@ -9,7 +9,6 @@ import {
   Check,
   ChevronRight,
   CornerDownLeft,
-  Ellipsis,
   FileText,
   Files,
   FolderOpen,
@@ -20,11 +19,9 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Server,
   Settings,
   Sparkles,
   SquareTerminal,
-  Tag,
   Timer,
   Trash2,
   Undo2,
@@ -34,7 +31,7 @@ import { Button, Group, Head, StudioBrand } from "./ui";
 import { SettingsPanel, SettingsSidebar, type SettingsPage } from "./Settings";
 import { WindowBar } from "./WindowBar";
 import { Artwork } from "./Artwork";
-import { initialStudy, outstanding, type Study } from "./study";
+import { initialStudy, chatHistory, type Study } from "./study";
 import {
   type Workspace,
   type Journal,
@@ -59,11 +56,12 @@ const Editor = lazy(() =>
   import("./Editor").then((m) => ({ default: m.Editor })),
 );
 const Markdown = lazy(() =>
-  import("./Editor").then((m) => ({ default: m.Markdown })),
+  import("./Markdown").then((m) => ({ default: m.Markdown })),
 );
 const labels = {
   home: "홈",
-  notes: "공부 노트",
+  notes: "참고 자료",
+  recall: "혼자 복습",
   history: "공부 기록",
   marks: "저장한 질문",
   drafts: "내 원고",
@@ -83,6 +81,17 @@ type Route = {
 const uid = () => crypto.randomUUID();
 const byTime = (a: { time: number }, b: { time: number }) => b.time - a.time;
 const statuses = ["검증 전", "부분", "통과"];
+
+function draftLabel(d: Draft) {
+  return (
+    d.title.trim() ||
+    d.body
+      .trimStart()
+      .match(/^#\s+([^\n]+)/)?.[1]
+      ?.trim() ||
+    "제목 없는 글"
+  );
+}
 
 function DeleteDraftDialog({
   draft,
@@ -126,7 +135,7 @@ function DeleteDraftDialog({
     >
       <h2 id="delete-title">원고를 삭제할까요?</h2>
       <div id="delete-description">
-        <strong>{draft.title.trim() || "제목 없는 글"}</strong>
+        <strong>{draftLabel(draft)}</strong>
         <small>
           {when(draft.time)} 수정 · {draft.body.length.toLocaleString()}자
         </small>
@@ -198,7 +207,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       ),
   );
   const [closed, setClosed] = useState(false),
-    [more, setMore] = useState(false),
     [reveal, setReveal] = useState(false),
     [just, setJust] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
@@ -209,7 +217,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     input = useRef<HTMLTextAreaElement>(null),
     main = useRef<HTMLElement>(null);
   const notes = lib.notes;
-  const deck = useMemo(() => prompts(notes), [notes]);
+  const deck = useMemo(() => prompts([]), []);
   const themes = useMemo(() => {
     const counts = new Map<string, number>();
     for (const n of notes)
@@ -227,16 +235,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     note = notes.find((n) => n.id === id);
   const pinned = journal.pins.some((p) => promptKey(p) === key);
   const visibleRefs = notes.filter((n) => current.refs.includes(n.id));
-  const last = journal.history[0];
   const recentDraft =
-    drafts.find((d) => d.id === journal.lastDraft && journal.studies?.[d.id]) ??
-    drafts
-      .filter((d) => journal.studies?.[d.id]?.finishedAt)
-      .sort(
-        (a, b) =>
-          journal.studies![b.id].finishedAt! -
-          journal.studies![a.id].finishedAt!,
-      )[0];
+    drafts.find((d) => d.id === journal.lastDraft) ?? drafts[0];
   const recentStudy = recentDraft && journal.studies?.[recentDraft.id];
   const fails = status.startsWith("저장 실패");
   async function recover() {
@@ -317,7 +317,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   }
   function choose(p: Prompt) {
     update({ prompt: p, done: false, own: false });
-    go("home");
+    go("recall");
     requestAnimationFrame(() => input.current?.focus());
   }
   function next() {
@@ -365,6 +365,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     const next = { ...prior, finishedAt: undefined, ...patch };
     if (!savedDraft) {
       if (
+        !next.message?.trim() &&
+        !next.chat?.length &&
         !next.goal.trim() &&
         !next.pending?.text.trim() &&
         !next.pending?.reason.trim() &&
@@ -381,6 +383,46 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       },
       patch.questions ? "탐구 기록" : undefined,
     );
+  }
+  const requests = useRef(new Map<string, string>());
+  async function askAI(draft: Draft, question: string) {
+    const id = draft.id;
+    if (!question.trim() || requests.current.has(id)) return;
+    const request = uid();
+    const chat = state.current.studies?.[id]?.chat ?? [];
+    requests.current.set(id, request);
+    saveStudy(draft, {
+      chat: [...chat, { id: request, question }],
+      message: "",
+    });
+    let result;
+    try {
+      const answer = await invoke<string>("ask_codex", {
+        request,
+        question,
+        history: chatHistory(chat),
+      });
+      result = { answer };
+    } catch (e) {
+      result = { error: String(e) };
+    }
+    requests.current.delete(id);
+    // A reply can arrive while editing another document. Merge only this turn.
+    const studies = state.current.studies;
+    const prior = studies?.[id];
+    if (!prior?.chat) return;
+    update({
+      studies: {
+        ...studies,
+        [id]: {
+          ...prior,
+          chat: prior.chat.map((t) =>
+            t.id === request ? { ...t, ...result } : t,
+          ),
+        },
+      },
+    });
+    void queue.flush();
   }
   async function deleteDraft(draft: Draft) {
     await queue.deleteDraft(draft.id, (name, revision) =>
@@ -511,7 +553,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           search.current?.blur();
           if (view === "search") back();
         } else if (activity) setActivity(false);
-        else if (view === "home" && own) update({ own: false });
+        else if (view === "recall" && own) update({ own: false });
       }
     }
     window.addEventListener("keydown", keydown);
@@ -535,7 +577,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             <small>{n.date.slice(5).replace("-", ".")}</small>
           </button>
         ))}
-        {!items.length && <p className="empty">표시할 공부 노트가 없어요.</p>}
+        {!items.length && <p className="empty">표시할 참고 자료가 없어요.</p>}
       </div>
     );
   }
@@ -547,7 +589,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             <button className="draft" onClick={() => go("edit", { id: d.id })}>
               <span className={"book cover" + (i % 3)} />
               <span className="words">
-                <strong>{d.title || "제목 없는 글"}</strong>
+                <strong>{draftLabel(d)}</strong>
                 <small>
                   {when(d.time)} 수정 ·{" "}
                   {d.refs.length
@@ -560,7 +602,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               size="icon"
               className="deleteDraft"
               title="원고 삭제"
-              aria-label={(d.title.trim() || "제목 없는 글") + " 원고 삭제"}
+              aria-label={draftLabel(d) + " 원고 삭제"}
               onClick={() => setDeleteTarget(d)}
             >
               <Trash2 />
@@ -618,52 +660,63 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     );
   }
 
+  const otherDrafts = drafts.filter((d) => d.id !== recentDraft?.id);
   const home = (
     <>
-      <section className="studyHome">
-        <span className="studySymbol">
-          <NotebookPen />
-        </span>
-        {recentStudy && recentDraft ? (
-          <>
-            <div className="words">
-              <small>
-                지난 학습 · {recentDraft.title || "제목 없는 글"}
-                {outstanding(recentStudy).length > 0
-                  ? " · 남은 질문 " + outstanding(recentStudy).length + "개"
-                  : ""}
-              </small>
-              <strong>
-                {recentStudy.goal ||
-                  recentStudy.position?.excerpt ||
-                  recentStudy.questions.at(-1)?.text ||
-                  "쓰던 자리에서 계속하기"}
-              </strong>
-            </div>
+      <section className="hero writingHome">
+        <Artwork />
+        <div className="lead">
+          <div className="eyebrow">
+            <NotebookPen />
+            {recentDraft ? "마지막으로 쓴 글" : "새 원고"}
+          </div>
+          <h1>
+            {recentDraft
+              ? draftLabel(recentDraft)
+              : "지금 떠오른 생각부터 써 보세요"}
+          </h1>
+          <p>
+            {recentDraft
+              ? recentStudy?.position?.excerpt
+                  ?.replace(/^# [^\n]+/, "")
+                  .trim() ||
+                recentDraft.body
+                  .trim()
+                  .replace(/^# [^\n]+/, "")
+                  .trim()
+                  .slice(-180) ||
+                recentStudy?.chat?.at(-1)?.question ||
+                recentStudy?.goal
+              : "쓰다가 궁금해지면 원고 옆에서 AI에게 바로 물어볼 수 있어요."}
+          </p>
+          <div className="actions">
+            {recentDraft && (
+              <Button
+                variant="primary"
+                onClick={() => go("edit", { id: recentDraft.id })}
+              >
+                이어 쓰기 <ArrowRight />
+              </Button>
+            )}
             <Button
-              size="sm"
-              variant="primary"
-              onClick={() => go("edit", { id: recentDraft.id })}
+              variant={recentDraft ? "outline" : "primary"}
+              onClick={() => create()}
             >
-              이어 쓰기
-              <ArrowRight />
+              <Plus />새 원고 시작
             </Button>
-          </>
-        ) : (
-          <>
-            <div className="words">
-              <strong>공부하며 쓰기</strong>
-              <small>
-                쓰다가 생긴 질문은 문장에 남기고, 그 자리에서 이어 가세요.
-              </small>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => create()}>
-              노트 시작
-              <ArrowRight />
-            </Button>
-          </>
-        )}
+          </div>
+        </div>
       </section>
+      {otherDrafts.length > 0 && (
+        <section>
+          <Head title="다른 원고" more={() => go("drafts")} />
+          {draftList(otherDrafts.slice(0, 4))}
+        </section>
+      )}
+    </>
+  );
+  const recall = (
+    <>
       <section className="hero">
         <Artwork />
         {!own && (
@@ -819,23 +872,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           </Button>
         </div>
       )}
-      {last && !just && !journal.done && (
-        <section>
-          <Head title="최근 공부 기록" more={() => go("history")} />
-          {records(false)}
-        </section>
-      )}
-      <section>
-        <Head
-          title={drafts.length ? "이어서 쓰기" : "내 원고"}
-          more={() => go("drafts")}
-        />
-        {draftList(drafts.slice(0, 2))}
-      </section>
-      <section>
-        <Head title="공부 노트" more={() => go("notes")} />
-        {noteList(notes.slice(0, 3))}
-      </section>
     </>
   );
   const workspaceTools = (
@@ -896,50 +932,12 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             <kbd aria-hidden="true">Ctrl K</kbd>
           </label>
           <nav>
-            <h4>메뉴</h4>
-            <Group
-              name="작업실"
-              icon={<SquareTerminal />}
-              open
+            <button
+              className={view === "home" ? "selected" : ""}
               onClick={() => go("home")}
             >
-              <button
-                className={view === "home" ? "selected" : ""}
-                onClick={() => go("home")}
-              >
-                홈
-              </button>
-              <button
-                className={view === "history" ? "selected" : ""}
-                onClick={() => go("history")}
-              >
-                공부 기록<small>{journal.history.length || ""}</small>
-              </button>
-              <button
-                className={view === "marks" ? "selected" : ""}
-                onClick={() => go("marks")}
-              >
-                저장한 질문<small>{journal.pins.length || ""}</small>
-              </button>
-            </Group>
-            <Group
-              name="공부 노트"
-              icon={<BookOpen />}
-              count={notes.length}
-              active={study && !filter}
-              onClick={() => go("notes")}
-            >
-              {statuses.map((s) => (
-                <button
-                  key={s}
-                  className={filter === s ? "selected" : ""}
-                  onClick={() => go("notes", { filter: s })}
-                >
-                  {s}
-                  <small>{notes.filter((n) => n.status === s).length}</small>
-                </button>
-              ))}
-            </Group>
+              <SquareTerminal />홈
+            </button>
             <Group
               name="내 원고"
               icon={<Files />}
@@ -949,31 +947,31 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             >
               {drafts.slice(0, 4).map((d) => (
                 <button key={d.id} onClick={() => go("edit", { id: d.id })}>
-                  <span>{d.title || "제목 없는 글"}</span>
+                  <span>{draftLabel(d)}</span>
                 </button>
               ))}
               <button onClick={() => create()}>
                 <Plus />새 원고
               </button>
             </Group>
-            {!!themes.length && <h4>주제별 탐색</h4>}
-            {themes.slice(0, more ? undefined : 4).map(([t, num], i) => (
-              <button
-                key={t}
-                className={filter === t ? "selected" : ""}
-                onClick={() => go("notes", { filter: t })}
-              >
-                {i === 0 ? <Server /> : <Tag />}
-                {t}
-                <small>{num}</small>
-              </button>
-            ))}
-            {themes.length > 4 && (
-              <button className="less" onClick={() => setMore(!more)}>
-                <Ellipsis />
-                {more ? "접기" : "더 보기"}
-              </button>
-            )}
+            <button
+              className={study ? "selected" : ""}
+              onClick={() => go("notes")}
+            >
+              <BookOpen />
+              참고 자료
+            </button>
+            <Group
+              name="혼자 복습"
+              icon={<History />}
+              active={
+                view === "recall" || view === "marks" || view === "history"
+              }
+              onClick={() => go("recall")}
+            >
+              <button onClick={() => go("history")}>공부 기록</button>
+              <button onClick={() => go("marks")}>저장한 질문</button>
+            </Group>
           </nav>
           <div className="railFoot">
             <button onClick={() => go("history")}>
@@ -1044,6 +1042,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         >
           <Suspense fallback={<p>열고 있습니다…</p>}>
             {view === "home" && home}
+            {view === "recall" && recall}
             {view === "drafts" && (
               <section>
                 <Head title={"내 원고 · " + drafts.length}>
@@ -1059,6 +1058,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               <Editor
                 key={id}
                 draft={active}
+                request={requests.current.get(active.id)}
+                askAI={(question) => void askAI(active, question)}
                 study={journal.studies?.[active.id] ?? initialStudy}
                 saveStudy={(patch) => saveStudy(active, patch)}
                 onFinish={() => go("home")}
@@ -1137,7 +1138,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                   ))}
                   {!journal.pins.length && (
                     <p className="empty">
-                      홈에서 다시 보고 싶은 질문의 책갈피를 눌러 보세요.
+                      혼자 복습에서 다시 보고 싶은 질문의 책갈피를 눌러 보세요.
                     </p>
                   )}
                 </div>
@@ -1145,7 +1146,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             )}
             {view === "notes" && (
               <section>
-                <Head title={(filter || "공부 노트") + " · " + results.length}>
+                <Head title={(filter || "참고 자료") + " · " + results.length}>
                   <Button
                     size="sm"
                     disabled={busy}
@@ -1155,6 +1156,10 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                     {busy ? "읽는 중" : "새로고침"}
                   </Button>
                 </Head>
+                <p className="libraryHint">
+                  SiloRoot의 개인 자료예요. 원고나 AI 대화에 자동으로 포함되지
+                  않아요.
+                </p>
                 <div className="filters">
                   {["", ...statuses].map((s) => (
                     <Button
@@ -1168,11 +1173,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                   ))}
                   <select
                     className="field"
-                    aria-label="주제"
+                    aria-label="태그"
                     value={themes.some(([t]) => t === filter) ? filter : ""}
                     onChange={(e) => go("notes", { filter: e.target.value })}
                   >
-                    <option value="">모든 주제</option>
+                    <option value="">모든 태그</option>
                     {themes.map(([t]) => (
                       <option key={t}>{t}</option>
                     ))}
@@ -1238,7 +1243,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                   </section>
                 )}
                 <section>
-                  <Head title={"공부 노트 · " + results.length} />
+                  <Head title={"참고 자료 · " + results.length} />
                   {noteList(results)}
                 </section>
               </>

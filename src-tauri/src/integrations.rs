@@ -104,6 +104,17 @@ pub fn run(
     input: Option<&[u8]>,
     timeout: u64,
 ) -> Result<String> {
+    run_until(dir, exe, args, input, timeout, || false)
+}
+
+fn run_until(
+    dir: &Path,
+    exe: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    timeout: u64,
+    cancelled: impl Fn() -> bool,
+) -> Result<String> {
     let mut cmd = Command::new(exe);
     #[cfg(windows)]
     {
@@ -138,9 +149,12 @@ pub fn run(
         if let Some(status) = child.try_wait().map_err(message)? {
             break status;
         }
-        if start.elapsed() > Duration::from_secs(timeout) {
+        if cancelled() || start.elapsed() > Duration::from_secs(timeout) {
             let _ = child.kill();
             let _ = child.wait();
+            if cancelled() {
+                return Err("답변을 중지했어요.".into());
+            }
             return Err(
                 "응답 시간이 초과됐습니다. 전송 중이었다면 GitHub에서 결과를 먼저 확인하세요."
                     .into(),
@@ -171,6 +185,110 @@ pub fn run(
 
 fn codex(root: &Path) -> Result<PathBuf> {
     Ok(settings(root)?.codex.unwrap_or_else(|| "codex.exe".into()))
+}
+
+#[derive(Default)]
+pub struct Chats(std::sync::Mutex<std::collections::HashSet<String>>);
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exchange {
+    question: String,
+    answer: String,
+}
+
+fn chat_prompt(question: &str, history: &[Exchange]) -> Result<String> {
+    if question.trim().is_empty()
+        || question.chars().count() > 4000
+        || history.len() > 6
+        || history
+            .iter()
+            .any(|pair| pair.question.chars().count() > 4000 || pair.answer.chars().count() > 4000)
+    {
+        return Err("질문은 1~4,000자로 입력하세요.".into());
+    }
+    let data = serde_json::json!({"history": history, "question": question});
+    Ok(format!("글을 쓰는 사람의 질문에 한국어로 핵심 답부터 짧게 설명해. 본문은 대신 쓰지 마. 이전 대화는 참고용이야. 날짜나 제품 발표 같은 사실은 가능하면 공식 자료를 웹에서 확인하고 출처 URL을 명시해. 확인하지 못했다면 분명히 밝혀. 개인 정보는 검색어에서 제외해. 웹 검색 외의 도구, 로컬 파일, 명령, 앱은 사용하지 마.\n{data}"))
+}
+
+fn chat_reply(exe: &Path, prompt: &str, cancelled: impl Fn() -> bool) -> Result<String> {
+    let dir = tempfile::tempdir().map_err(message)?;
+    let result = run_until(
+        dir.path(),
+        exe,
+        &[
+            "exec",
+            "--ignore-user-config",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "--disable",
+            "shell_tool",
+            "--disable",
+            "apps",
+            "--disable",
+            "multi_agent",
+            "--disable",
+            "image_generation",
+            "-c",
+            "web_search=\"live\"",
+            "-c",
+            "model_reasoning_effort=\"low\"",
+            "--color",
+            "never",
+            "--output-last-message",
+            "reply.txt",
+            "-",
+        ],
+        Some(prompt.as_bytes()),
+        150,
+        &cancelled,
+    );
+    if cancelled() {
+        return Err("답변을 중지했어요.".into());
+    }
+    result.map_err(|e| {
+        if e.contains("응답 시간이 초과") { "답변 시간이 초과됐어요. 다시 시도해 주세요." }
+        else { "답변을 받지 못했어요. 인터넷과 설정 및 프로필 → 블로그 연동의 Codex CLI 연결 및 로그인을 확인하세요." }
+    })?;
+    fs::read_to_string(dir.path().join("reply.txt"))
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "빈 답변이 도착했어요. 다시 시도해 주세요.".into())
+}
+
+#[tauri::command]
+pub async fn ask_codex(
+    app: AppHandle,
+    storage: State<'_, Storage>,
+    request: String,
+    question: String,
+    history: Vec<Exchange>,
+) -> Result<String> {
+    use tauri::Manager;
+    let prompt = chat_prompt(&question, &history)?;
+    let exe = codex(&storage.0)?;
+    let chats = app.state::<Chats>();
+    if !chats.0.lock().map_err(message)?.insert(request.clone()) {
+        return Err("이미 보낸 요청이에요.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let chats = app.state::<Chats>();
+        let result = chat_reply(&exe, &prompt, || {
+            !chats.0.lock().is_ok_and(|ids| ids.contains(&request))
+        });
+        chats.0.lock().map_err(message)?.remove(&request);
+        result
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+pub fn stop_chat(chats: State<'_, Chats>, request: String) -> Result<()> {
+    chats.0.lock().map_err(message)?.remove(&request);
+    Ok(())
 }
 
 #[tauri::command]
@@ -361,6 +479,25 @@ pub async fn generate_art(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chat_rejects_oversize_or_blank_input() {
+        assert!(chat_prompt(" ", &[]).is_err());
+        assert!(chat_prompt(&"가".repeat(4001), &[]).is_err());
+        assert!(chat_prompt("질문", &[]).unwrap().contains("\"history\":[]"));
+    }
+
+    #[test]
+    #[ignore = "sends one public question using Codex quota"]
+    fn live_study_question() {
+        let prompt = chat_prompt(
+            "Claude 3.7 Sonnet의 최초 발표일은 언제야? 공식 출처도 알려줘.",
+            &[],
+        )
+        .unwrap();
+        let answer = chat_reply(Path::new("codex.exe"), &prompt, || false).unwrap();
+        println!("{answer}");
+        assert!(answer.contains("2025"));
+    }
     #[test]
     fn import_only_this_sessions_pixels() {
         let tmp = tempfile::tempdir().unwrap();

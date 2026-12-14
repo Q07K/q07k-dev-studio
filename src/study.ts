@@ -17,7 +17,26 @@ export type Inquiry = QuestionInput & {
   answer: string;
   answeredAt?: number;
 };
+export type ChatTurn = {
+  id: string;
+  question: string;
+  answer?: string;
+  error?: string;
+};
+
+export function chatHistory(turns: ChatTurn[]) {
+  return turns
+    .filter((t) => t.answer)
+    .slice(-6)
+    .map((t) => ({
+      question: Array.from(t.question).slice(0, 4000).join(""),
+      answer: Array.from(t.answer!).slice(0, 4000).join(""),
+    }));
+}
+
 export type Study = {
+  chat?: ChatTurn[];
+  message?: string;
   goal: string;
   questions: Inquiry[];
   pending?: QuestionInput;

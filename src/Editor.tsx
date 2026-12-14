@@ -9,8 +9,8 @@ import {
   defaultHighlightStyle,
   syntaxHighlighting,
 } from "@codemirror/language";
-import ReactMarkdown from "react-markdown";
-import gfm from "remark-gfm";
+import { Chat } from "./Chat";
+import { Markdown } from "./Markdown";
 import {
   BookOpen,
   Columns2,
@@ -28,7 +28,6 @@ import {
   Trash2,
   ImagePlus,
   Send,
-  Target,
   MessageCircleQuestion,
   GitBranch,
   Check,
@@ -36,7 +35,7 @@ import {
 import { undo, redo } from "@codemirror/commands";
 import type { Draft, Note } from "./model";
 import { Button } from "./ui";
-import { ArtworkImage, BlogDialog } from "./BlogDialog";
+import { BlogDialog } from "./BlogDialog";
 import { StudyPanel, WrapUp, type Panel } from "./StudyPanel";
 import {
   locate,
@@ -47,32 +46,6 @@ import {
   type Study,
 } from "./study";
 
-export function Markdown({ body, id }: { body: string; id?: string }) {
-  return (
-    <article className="prose">
-      <ReactMarkdown
-        remarkPlugins={[gfm]}
-        components={{
-          a: ({ children }) => <span className="link">{children}</span>,
-          img: ({ alt, src }) =>
-            id &&
-            typeof src === "string" &&
-            /^\/assets\/studio-[a-f0-9]{64}\.png$/.test(src) ? (
-              <ArtworkImage
-                id={id}
-                name={src.slice(8)}
-                alt={alt || "본문 그림"}
-              />
-            ) : (
-              <span className="imageAlt">{alt || "첨부 이미지"}</span>
-            ),
-        }}
-      >
-        {body}
-      </ReactMarkdown>
-    </article>
-  );
-}
 const extension = [
   markdown(),
   EditorView.lineWrapping,
@@ -88,6 +61,8 @@ export function Editor({
   study,
   saveStudy,
   onFinish,
+  request,
+  askAI,
 }: {
   draft: Draft;
   notes: Note[];
@@ -97,6 +72,8 @@ export function Editor({
   study: Study;
   saveStudy: (patch: Partial<Study>) => void;
   onFinish: () => void;
+  request?: string;
+  askAI: (question: string) => void;
 }) {
   const [tool, setTool] = useState<"images" | "publish" | null>(null);
   const [mode, setMode] = useState<(typeof modes)[number]>("작성");
@@ -104,11 +81,14 @@ export function Editor({
     [filter, setFilter] = useState(""),
     [active, setActive] = useState(draft.refs[0]);
   const cm = useRef<ReactCodeMirrorRef>(null);
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panel, setPanel] = useState<Panel | "chat" | null>(() =>
+    window.innerWidth >= 970 ? "chat" : null,
+  );
+  const [selection, setSelection] = useState("");
   const [summary, setSummary] = useState(false);
   const [hint, setHint] = useState("");
   const initial = useRef(resumeAt(draft.body, study.position));
-  function openPanel(p: Panel | null) {
+  function openPanel(p: Panel | "chat" | null) {
     if (
       p !== "new" &&
       study.pending &&
@@ -135,7 +115,7 @@ export function Editor({
     if (!source.text.trim()) {
       openPanel(null);
       setHint(
-        "본문에서 궁금한 구절을 드래그한 뒤 ‘질문 남기기’를 눌러 주세요.",
+        "구절에 메모하려면 본문을 먼저 선택하세요. AI에게 물을 때는 구절 선택이 필요 없어요.",
       );
       v.focus();
       return;
@@ -305,27 +285,21 @@ export function Editor({
       </div>
       {mode !== "미리보기" && (
         <div className="studyBar">
-          <label>
-            <Target />
-            <input
-              aria-label="오늘의 목표"
-              placeholder="오늘 무엇을 남길까요? (선택)"
-              value={study.goal}
-              onChange={(e) => saveStudy({ goal: e.target.value })}
-            />
-          </label>
           <Button
             size="sm"
-            title="구절을 선택한 뒤 질문 남기기"
-            onClick={() => ask()}
+            variant={panel === "chat" ? "muted" : "outline"}
+            onClick={() => openPanel(panel === "chat" ? null : "chat")}
           >
             <MessageCircleQuestion />
-            {study.pending ? "쓰던 질문" : "질문 남기기"}
+            AI에게 묻기{request ? " · 답변 중" : ""}
+          </Button>
+          <Button size="sm" onClick={() => ask()}>
+            {study.pending ? "쓰던 메모" : "구절 메모"}
           </Button>
           <Button
             size="sm"
-            variant={panel ? "muted" : "ghost"}
-            onClick={() => openPanel(panel ? null : "list")}
+            variant={panel && panel !== "chat" ? "muted" : "ghost"}
+            onClick={() => openPanel(panel && panel !== "chat" ? null : "list")}
           >
             <GitBranch />
             탐구 기록
@@ -479,6 +453,10 @@ export function Editor({
                 });
             }}
             onUpdate={(vu) => {
+              if (vu.selectionSet || vu.docChanged) {
+                const { from, to } = vu.state.selection.main;
+                setSelection(vu.state.sliceDoc(from, to).trim());
+              }
               if (vu.selectionSet && !vu.docChanged) {
                 if (!vu.state.selection.main.empty) setHint("");
                 if (draft.body)
@@ -502,8 +480,27 @@ export function Editor({
             }}
           />
         </div>
-        {panel && (
+        {panel === "chat" && (
+          <Chat
+            study={study}
+            save={saveStudy}
+            request={request}
+            ask={askAI}
+            close={() => {
+              openPanel(null);
+              cm.current?.view?.focus();
+            }}
+            selection={selection}
+          />
+        )}
+        {panel && panel !== "chat" && (
           <StudyPanel
+            toChat={(text) => {
+              saveStudy({
+                message: [study.message, text].filter(Boolean).join("\n"),
+              });
+              openPanel("chat");
+            }}
             study={study}
             body={draft.body}
             panel={panel}
