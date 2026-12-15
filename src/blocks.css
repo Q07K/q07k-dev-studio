@@ -1,0 +1,153 @@
+.paper {
+  --tools: 46px;
+}
+.paper .cmWrap {
+  padding-left: var(--tools);
+}
+.paper .titleField {
+  padding-left: calc(var(--tools) + 4px);
+}
+.blockLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.blockTools {
+  position: absolute;
+  left: 0;
+  display: flex;
+  pointer-events: auto;
+  color: var(--quiet);
+}
+.blockTools button {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 24px;
+  border-radius: 5px;
+}
+.blockTools button:hover,
+.blockTools button[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--hover);
+}
+.blockTools svg,
+.blockPicker svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
+.blockGrip {
+  cursor: grab;
+  touch-action: none;
+}
+.blockGrip:active {
+  cursor: grabbing;
+}
+.blockDrop {
+  position: absolute;
+  height: 3px;
+  background: var(--accent);
+  left: var(--tools);
+  right: 8px;
+  border-radius: 2px;
+}
+.blockDrop span {
+  position: absolute;
+  left: 8px;
+  padding: 5px 10px;
+  max-width: 85%;
+  background: var(--soft);
+  border-radius: 6px;
+  color: var(--accent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 13px;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.blockPicker {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  width: 282px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow:
+    0 8px 28px var(--shadow),
+    0 2px 4px var(--shadow);
+}
+.blockPicker label,
+.blockPicker button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  width: 100%;
+  min-height: 35px;
+}
+.blockPicker label {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 15px;
+  color: var(--quiet);
+}
+.blockPicker input {
+  flex: 1;
+  background: none;
+  outline: none;
+  color: var(--ink);
+}
+.blockPicker [role="menu"] {
+  overflow: auto;
+  padding: 5px;
+  overscroll-behavior: contain;
+}
+.blockPicker [role="menu"] button {
+  border-radius: 6px;
+}
+.blockPicker [role="menu"] small {
+  display: block;
+  padding: 6px 10px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+}
+.blockPicker [role="menu"] button + small {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.blockPicker button.active,
+.blockPicker button:hover {
+  background: var(--hover);
+}
+.blockPicker [role="menu"]:has(button:hover) .active:not(:hover) {
+  background: none;
+}
+.blockPicker kbd {
+  margin-left: auto;
+  font:
+    12px Pretendard,
+    sans-serif;
+  color: var(--quiet);
+}
+.blockPicker kbd:empty {
+  display: none;
+}
+.blockPicker > button,
+.blockPicker p {
+  border-top: 1px solid var(--line);
+  padding: 9px 15px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.blockPicker p {
+  border: 0;
+}

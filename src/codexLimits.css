@@ -1,0 +1,84 @@
+.quota {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.quotaToggle,
+.quotaLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.quotaToggle {
+  font-size: 12px;
+  width: 100%;
+  padding: 5px 6px;
+  margin-top: 5px;
+  color: var(--sub);
+  border-radius: 7px;
+}
+.quotaToggle svg {
+  width: 15px;
+  height: 15px;
+}
+.quotaToggle span {
+  margin-left: auto;
+}
+.quotaToggle:hover,
+.quotaToggle[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.quotaToggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.quotaCard {
+  background: var(--bg);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 10px 16px 14px;
+  font-size: 14px;
+}
+.quota.compact .quotaCard {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 9;
+  max-height: min(52vh, 430px);
+  overflow: auto;
+  box-shadow: 0 6px 24px var(--shadow);
+}
+.quotaLine {
+  justify-content: space-between;
+}
+.quotaPeriod {
+  margin-block: 10px;
+}
+.quotaPeriod > strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.quotaTrack {
+  height: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+  margin: 5px 0 3px;
+}
+.quotaTrack > div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.quotaCard small {
+  font-size: 12px;
+  color: var(--quiet);
+  display: block;
+}
+.quotaChecked {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 9px;
+}
+.quotaLow {
+  color: var(--accent);
+}

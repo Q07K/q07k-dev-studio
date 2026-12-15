@@ -1,5 +1,9 @@
+import { invalidateLimits } from "./limitsStore";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Home, Growth } from "./Workspace";
+import { Trash, fileStatus, stamp } from "./FileInfo";
+import { words, type Origin } from "./learning";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
@@ -22,16 +26,24 @@ import {
   Settings,
   Sparkles,
   SquareTerminal,
-  Timer,
+  ChartNoAxesCombined,
   Trash2,
   Undo2,
   X,
 } from "lucide-react";
-import { Button, Group, Head, StudioBrand } from "./ui";
+import { Button, Group, Head, Hint, StudioBrand } from "./ui";
 import { SettingsPanel, SettingsSidebar, type SettingsPage } from "./Settings";
 import { WindowBar } from "./WindowBar";
 import { Artwork } from "./Artwork";
-import { initialStudy, chatHistory, type Study } from "./study";
+import {
+  type Citation,
+  initialStudy,
+  chatHistory,
+  threadTurns,
+  switchThread,
+  mainThread,
+  type Study,
+} from "./study";
 import {
   type Workspace,
   type Journal,
@@ -55,12 +67,11 @@ import {
 const Editor = lazy(() =>
   import("./Editor").then((m) => ({ default: m.Editor })),
 );
-const Markdown = lazy(() =>
-  import("./Markdown").then((m) => ({ default: m.Markdown })),
-);
+
 const labels = {
   home: "홈",
-  notes: "참고 자료",
+  notes: "학습 키워드",
+  growth: "나의 성장",
   recall: "혼자 복습",
   history: "공부 기록",
   marks: "저장한 질문",
@@ -76,6 +87,8 @@ type Route = {
   id?: string;
   filter?: string;
   query?: string;
+  inquiry?: string;
+  showVersions?: boolean;
   blank?: Draft;
 };
 const uid = () => crypto.randomUUID();
@@ -211,6 +224,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     [just, setJust] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Draft | null>(null);
+  const [trash, setTrash] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement | null>(null);
   const [activity, setActivity] = useState(false);
   const search = useRef<HTMLInputElement>(null),
@@ -235,9 +249,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     note = notes.find((n) => n.id === id);
   const pinned = journal.pins.some((p) => promptKey(p) === key);
   const visibleRefs = notes.filter((n) => current.refs.includes(n.id));
-  const recentDraft =
-    drafts.find((d) => d.id === journal.lastDraft) ?? drafts[0];
-  const recentStudy = recentDraft && journal.studies?.[recentDraft.id];
   const fails = status.startsWith("저장 실패");
   async function recover() {
     try {
@@ -258,7 +269,22 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         [n.title, ...n.tags, n.body].join(" ").toLowerCase().includes(term)),
   );
   const texts = drafts.filter((d) =>
-    (d.title + " " + d.body).toLowerCase().includes(term),
+    [
+      d.title,
+      d.body,
+      ...(journal.studies?.[d.id]?.keywords ?? []).flatMap((k) => [
+        k.word,
+        k.meaning,
+      ]),
+      journal.studies?.[d.id]?.origin?.question,
+      journal.studies?.[d.id]?.origin?.reason,
+      ...(journal.studies?.[d.id]?.sources ?? []).map(
+        (s) => s.title + " " + s.url,
+      ),
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(term),
   );
   const entries = journal.history.filter((e) =>
     (e.prompt.text + " " + e.body).toLowerCase().includes(term),
@@ -295,7 +321,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   }
   function go(to: View, opts: Omit<Route, "view"> = {}) {
     if (to === "home") history.current = [];
-    else if (to !== view || to === "read") history.current.push(route);
+    else if (to !== view || to === "read" || (to === "edit" && opts.id !== id))
+      history.current.push(route);
     change({ view: to, ...opts });
   }
   function back() {
@@ -362,15 +389,31 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   function saveStudy(d: Draft, patch: Partial<Study>) {
     const studies = state.current.studies;
     const prior = studies?.[d.id] ?? initialStudy;
-    const next = { ...prior, finishedAt: undefined, ...patch };
+    const working =
+      !!patch.chat ||
+      (!patch.activeThread &&
+        Object.keys(patch).some((key) => key !== "position"));
+    const next = {
+      ...prior,
+      finishedAt: undefined,
+      ...(working ? { workedAt: Date.now() } : {}),
+      ...patch,
+    };
     if (!savedDraft) {
       if (
+        !next.quote &&
         !next.message?.trim() &&
         !next.chat?.length &&
         !next.goal.trim() &&
+        !next.readerQuestion?.trim() &&
         !next.pending?.text.trim() &&
         !next.pending?.reason.trim() &&
-        !next.questions.length
+        !next.questions.length &&
+        !next.sources?.length &&
+        !next.keywords?.length &&
+        !next.milestones?.length &&
+        !next.versions?.length &&
+        !next.scene
       )
         return;
       writeDraft(d);
@@ -381,32 +424,90 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         lastDraft: d.id,
         writing: !next.finishedAt,
       },
-      patch.questions ? "탐구 기록" : undefined,
+      patch.versions
+        ? "노트 버전"
+        : patch.questions
+          ? "탐구 기록"
+          : patch.milestones
+            ? "성장 기록"
+            : patch.origin
+              ? "탐구 연결"
+              : patch.sources
+                ? "자료 조사"
+                : undefined,
     );
   }
   const requests = useRef(new Map<string, string>());
-  async function askAI(draft: Draft, question: string) {
+  const [streams, setStreams] = useState<Record<string, string>>({});
+  const currentRequest = active
+    ? requests.current.get(
+        active.id +
+          "/" +
+          (journal.studies?.[active.id]?.activeThread ?? mainThread),
+      )
+    : undefined;
+  async function askAI(
+    draft: Draft,
+    question: string,
+    inline?: Citation,
+    reviewVersion?: number,
+  ) {
     const id = draft.id;
-    if (!question.trim() || requests.current.has(id)) return;
+    const study = state.current.studies?.[id] ?? initialStudy;
+    const thread = inline ? uid() : (study.activeThread ?? mainThread);
+    const key = id + "/" + thread;
+    if (!question.trim() || requests.current.has(key)) return;
     const request = uid();
-    const chat = state.current.studies?.[id]?.chat ?? [];
-    requests.current.set(id, request);
+    const history = chatHistory(threadTurns(study, thread));
+    const citations = inline
+      ? [inline]
+      : (study.citations ?? (study.quote ? [{ text: study.quote }] : []));
+    requests.current.set(key, request);
     saveStudy(draft, {
-      chat: [...chat, { id: request, question }],
+      ...switchThread(study, thread),
+      chat: [
+        ...(study.chat ?? []),
+        {
+          id: request,
+          thread,
+          reviewVersion,
+          question,
+          citations,
+          sourceTurn: citations.find((c) => c.sourceTurn)?.sourceTurn,
+        },
+      ],
       message: "",
+      quote: undefined,
+      citations: undefined,
     });
     let result;
     try {
+      const stream = new Channel<string>();
+      stream.onmessage = (delta) => {
+        if (requests.current.get(key) === request)
+          setStreams((prev) => ({
+            ...prev,
+            [request]: (prev[request] ?? "") + delta,
+          }));
+      };
       const answer = await invoke<string>("ask_codex", {
+        stream,
+        review: !!reviewVersion,
         request,
         question,
-        history: chatHistory(chat),
+        history,
       });
       result = { answer };
     } catch (e) {
       result = { error: String(e) };
     }
-    requests.current.delete(id);
+    invalidateLimits();
+    requests.current.delete(key);
+    setStreams((prev) => {
+      const next = { ...prev };
+      delete next[request];
+      return next;
+    });
     // A reply can arrive while editing another document. Merge only this turn.
     const studies = state.current.studies;
     const prior = studies?.[id];
@@ -443,13 +544,66 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     setDeleteTarget(null);
   }
   function create(title = "", content = "", refs: string[] = []) {
-    const d = { title, body: content, refs, time: Date.now(), id: uid() };
+    const time = Date.now();
+    const d = { title, body: content, refs, time, created: time, id: uid() };
     if (title || content || refs.length) {
       writeDraft(d);
       go("edit", { id: d.id });
     } else {
       go("edit", { id: d.id, blank: d });
     }
+  }
+  function branch(
+    parent: Draft,
+    item: Omit<Origin, "time" | "parent">,
+    later = false,
+  ) {
+    if (!drafts.some((d) => d.id === parent.id)) writeDraft(parent);
+    const time = Date.now();
+    const child = {
+      id: uid(),
+      title: "",
+      body: "",
+      time,
+      created: time,
+      refs: [],
+    };
+    if (later) {
+      queue.put(child.id + ".md", draftText(child));
+      setDrafts((old) => [child, ...old]);
+    } else writeDraft(child);
+    update(
+      {
+        studies: {
+          ...state.current.studies,
+          [child.id]: {
+            ...initialStudy,
+            origin: { ...item, parent: parent.id, time: child.time },
+          },
+        },
+      },
+      "탐구 분리",
+    );
+    if (!later) go("edit", { id: child.id });
+  }
+  function learn(word: string, meaning: string) {
+    const time = Date.now();
+    const d = { id: uid(), title: "", body: "", time, created: time, refs: [] };
+    writeDraft(d);
+    update(
+      {
+        studies: {
+          ...state.current.studies,
+          [d.id]: {
+            ...initialStudy,
+            goal: [word, meaning].filter(Boolean).join(" · "),
+            keywords: [{ word, meaning }],
+          },
+        },
+      },
+      "학습 키워드",
+    );
+    go("edit", { id: d.id });
   }
   function record() {
     if (!body.trim()) return;
@@ -559,6 +713,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   });
+  const personalKeywords = drafts.flatMap((d) =>
+    (journal.studies?.[d.id]?.keywords ?? [])
+      .filter((k) => !filter || k.word === filter)
+      .map((k) => ({ k, d })),
+  );
   function noteList(items: Note[]) {
     return (
       <div className="notes">
@@ -577,7 +736,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             <small>{n.date.slice(5).replace("-", ".")}</small>
           </button>
         ))}
-        {!items.length && <p className="empty">표시할 참고 자료가 없어요.</p>}
+        {!items.length && <p className="empty">표시할 학습 키워드가 없어요.</p>}
       </div>
     );
   }
@@ -590,12 +749,17 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               <span className={"book cover" + (i % 3)} />
               <span className="words">
                 <strong>{draftLabel(d)}</strong>
-                <small>
-                  {when(d.time)} 수정 ·{" "}
+                <small className="draftStatus">
+                  {fileStatus(d)} ·{" "}
                   {d.refs.length
-                    ? "참고 노트 " + d.refs.length + "개"
+                    ? "기존 노트 연결 " + d.refs.length + "개"
                     : d.body.length + "자"}
                 </small>
+                <span className="draftDates">
+                  수정　{stamp(d.time)}
+                  <br />
+                  생성　{stamp(d.created)}
+                </span>
               </span>
             </button>
             <Button
@@ -653,67 +817,17 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             </div>
           </div>
         ))}
-        {!entries.length && (
-          <p className="empty">첫 질문이나 생각을 남기면 이곳에 쌓입니다.</p>
-        )}
       </div>
     );
   }
 
-  const otherDrafts = drafts.filter((d) => d.id !== recentDraft?.id);
+  const workspace = {
+    drafts,
+    journal,
+    edit: (id: string, inquiry?: string) => go("edit", { id, inquiry }),
+  };
   const home = (
-    <>
-      <section className="hero writingHome">
-        <Artwork />
-        <div className="lead">
-          <div className="eyebrow">
-            <NotebookPen />
-            {recentDraft ? "마지막으로 쓴 글" : "새 원고"}
-          </div>
-          <h1>
-            {recentDraft
-              ? draftLabel(recentDraft)
-              : "지금 떠오른 생각부터 써 보세요"}
-          </h1>
-          <p>
-            {recentDraft
-              ? recentStudy?.position?.excerpt
-                  ?.replace(/^# [^\n]+/, "")
-                  .trim() ||
-                recentDraft.body
-                  .trim()
-                  .replace(/^# [^\n]+/, "")
-                  .trim()
-                  .slice(-180) ||
-                recentStudy?.chat?.at(-1)?.question ||
-                recentStudy?.goal
-              : "쓰다가 궁금해지면 원고 옆에서 AI에게 바로 물어볼 수 있어요."}
-          </p>
-          <div className="actions">
-            {recentDraft && (
-              <Button
-                variant="primary"
-                onClick={() => go("edit", { id: recentDraft.id })}
-              >
-                이어 쓰기 <ArrowRight />
-              </Button>
-            )}
-            <Button
-              variant={recentDraft ? "outline" : "primary"}
-              onClick={() => create()}
-            >
-              <Plus />새 원고 시작
-            </Button>
-          </div>
-        </div>
-      </section>
-      {otherDrafts.length > 0 && (
-        <section>
-          <Head title="다른 원고" more={() => go("drafts")} />
-          {draftList(otherDrafts.slice(0, 4))}
-        </section>
-      )}
-    </>
+    <Home {...workspace} show={(v) => go(v)} create={() => create()} />
   );
   const recall = (
     <>
@@ -862,7 +976,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       </section>
       {!notes.length && (
         <div className="notice">
-          SiloRoot 공부 노트를 연결하면 이전에 공부한 주제로 시작할 수 있어요.
           <Button
             variant="outline"
             onClick={() => reload(true)}
@@ -959,7 +1072,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               onClick={() => go("notes")}
             >
               <BookOpen />
-              참고 자료
+              학습 키워드
             </button>
             <Group
               name="혼자 복습"
@@ -974,9 +1087,12 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             </Group>
           </nav>
           <div className="railFoot">
-            <button onClick={() => go("history")}>
-              <Timer />
-              학습 활동<small>{Object.keys(journal.days).length}일</small>
+            <button
+              className={view === "growth" ? "selected" : ""}
+              onClick={() => go("growth")}
+            >
+              <ChartNoAxesCombined />
+              나의 성장<small>{Object.keys(journal.days).length}일</small>
             </button>
             <hr />
             <button onClick={(e) => openSettings(e.currentTarget)}>
@@ -1042,15 +1158,28 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         >
           <Suspense fallback={<p>열고 있습니다…</p>}>
             {view === "home" && home}
+            {view === "growth" && (
+              <Growth
+                {...workspace}
+                versions={(id) => go("edit", { id, showVersions: true })}
+              />
+            )}
             {view === "recall" && recall}
             {view === "drafts" && (
               <section>
                 <Head title={"내 원고 · " + drafts.length}>
-                  <Button size="sm" onClick={openFolder}>
-                    <FolderOpen />
-                    폴더 열기
-                  </Button>
+                  <div className="actions">
+                    <Button size="sm" onClick={() => setTrash(true)}>
+                      <Trash2 />
+                      휴지통
+                    </Button>
+                    <Button size="sm" onClick={openFolder}>
+                      <FolderOpen />
+                      폴더 열기
+                    </Button>
+                  </div>
                 </Head>
+                {trash && <Trash close={() => setTrash(false)} />}
                 {draftList(drafts)}
               </section>
             )}
@@ -1058,12 +1187,21 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               <Editor
                 key={id}
                 draft={active}
-                request={requests.current.get(active.id)}
-                askAI={(question) => void askAI(active, question)}
+                request={currentRequest}
+                askAI={(question, inline, version) =>
+                  void askAI(active, question, inline, version)
+                }
                 study={journal.studies?.[active.id] ?? initialStudy}
                 saveStudy={(patch) => saveStudy(active, patch)}
                 onFinish={() => go("home")}
-                notes={notes}
+                partial={streams[currentRequest ?? ""] ?? ""}
+                knownTags={words(
+                  drafts.flatMap((d) => d.blog?.topics ?? "").join(","),
+                )}
+                workspace={workspace}
+                inquiry={route.inquiry}
+                showVersions={route.showVersions}
+                branch={(item, later) => branch(active, item, later)}
                 update={writeDraft}
                 flush={() => queue.flush()}
                 onDelete={
@@ -1115,7 +1253,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             )}
             {view === "marks" && (
               <section>
-                <Head title="저장한 질문" />
+                <Head title="저장한 질문">
+                  {!journal.pins.length && (
+                    <Hint text="혼자 복습에서 책갈피를 누르면 질문이 저장됩니다." />
+                  )}
+                </Head>
                 <div className="records">
                   {journal.pins.map((p) => (
                     <div className="record" key={promptKey(p)}>
@@ -1136,17 +1278,18 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                       </Button>
                     </div>
                   ))}
-                  {!journal.pins.length && (
-                    <p className="empty">
-                      혼자 복습에서 다시 보고 싶은 질문의 책갈피를 눌러 보세요.
-                    </p>
-                  )}
                 </div>
               </section>
             )}
             {view === "notes" && (
               <section>
-                <Head title={(filter || "참고 자료") + " · " + results.length}>
+                <Head
+                  title={
+                    (filter || "학습 키워드") +
+                    " · " +
+                    (results.length + personalKeywords.length)
+                  }
+                >
                   <Button
                     size="sm"
                     disabled={busy}
@@ -1156,10 +1299,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                     {busy ? "읽는 중" : "새로고침"}
                   </Button>
                 </Head>
-                <p className="libraryHint">
-                  SiloRoot의 개인 자료예요. 원고나 AI 대화에 자동으로 포함되지
-                  않아요.
-                </p>
+
                 <div className="filters">
                   {["", ...statuses].map((s) => (
                     <Button
@@ -1183,7 +1323,22 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                     ))}
                   </select>
                 </div>
-                {noteList(results)}
+                {personalKeywords.map(({ d, k }, i) => (
+                  <div key={d.id + i} className="record">
+                    <button
+                      className="words text-left"
+                      onClick={() => go("edit", { id: d.id })}
+                    >
+                      <strong>{k.word}</strong>
+                      <small>{k.meaning}</small>
+                    </button>
+                    <Button size="sm" onClick={() => learn(k.word, k.meaning)}>
+                      새 노트
+                    </Button>
+                  </div>
+                ))}
+                {(results.length > 0 || !personalKeywords.length) &&
+                  noteList(results)}
               </section>
             )}
             {view === "related" && (
@@ -1210,12 +1365,19 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => create(note.title, "", [note.id])}
+                      onClick={() =>
+                        learn(note.title, note.body || note.tags.join(" · "))
+                      }
                     >
                       <NotebookPen />이 주제로 쓰기
                     </Button>
                   </div>
-                  <Markdown body={note.body} />
+                  <h1>{note.title}</h1>
+                  <p>
+                    {note.body ||
+                      note.tags.join(" · ") ||
+                      "남겨 둔 맥락이 없습니다."}
+                  </p>
                   {!!note.related.length && (
                     <>
                       <Head title="함께 볼 노트" />
@@ -1243,7 +1405,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                   </section>
                 )}
                 <section>
-                  <Head title={"참고 자료 · " + results.length} />
+                  <Head title={"학습 키워드 · " + results.length} />
                   {noteList(results)}
                 </section>
               </>

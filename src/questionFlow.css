@@ -1,0 +1,253 @@
+.paper .cm-content {
+  padding-top: 14px;
+}
+.passagePins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.passagePin {
+  position: absolute;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #537ef5;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 12px 12px 12px 3px;
+  box-shadow: 0 0 0 1.5px var(--bg);
+  cursor: pointer;
+}
+.passagePin:hover,
+.passagePin[aria-expanded="true"] {
+  background: #305add;
+  box-shadow: 0 0 0 3px #5983ff38;
+}
+.chatPassage {
+  box-shadow: inset 0 -2px #638afa77;
+}
+.selectedPassage,
+.chatPassage:hover {
+  background: #739bff40;
+}
+.questionPopover {
+  position: fixed;
+  z-index: 51;
+  width: min(350px, calc(100vw - 16px));
+  max-height: min(440px, 65vh);
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow:
+    0 3px 7px #14182a09,
+    0 9px 28px light-dark(#2115081a, #0006);
+  padding: 15px 16px;
+  font-size: 14px;
+}
+.questionPopover .closeFlow {
+  position: absolute;
+  right: 5px;
+  top: 6px;
+}
+.questionPopover .flowSource {
+  margin: 8px 0 12px;
+}
+.flowIndex {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.flowHeading {
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.flowHeading small {
+  color: var(--quiet);
+  margin-left: 3px;
+}
+.flowList {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  margin-top: 10px;
+}
+.flowList > .flowGroup + .flowGroup {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.flowList .flowGroup {
+  margin: 0;
+}
+.flowList details summary {
+  font-size: 13px;
+  color: var(--sub);
+}
+.flowIndex .field {
+  background: var(--bg);
+  font-size: 13px;
+}
+.flowGroup,
+.flowQuestion {
+  min-width: 0;
+  line-height: 1.5;
+}
+.flowSource,
+.flowJump,
+.flowWhy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.flowSource {
+  font-size: 13px;
+  color: var(--sub);
+  padding-left: 10px;
+  border-left: 2px solid #638afa;
+  white-space: pre-wrap;
+}
+.flowSource small {
+  display: block;
+  color: var(--quiet);
+  margin-bottom: 3px;
+}
+.flowSource span,
+.flowJump span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.flowQuestion {
+  margin-top: 9px;
+}
+.flowQuestion + .flowQuestion {
+  margin-top: 13px;
+}
+.flowJump {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.flowJump svg,
+.flowSource svg,
+.flowWhy svg,
+.questionPopover svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.flowJump svg,
+.flowSource svg {
+  color: var(--quiet);
+}
+.flowGroup button:hover {
+  color: light-dark(#345ccc, #9cb5ff);
+}
+.flowWhy {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--quiet);
+  white-space: pre-wrap;
+}
+.flowWhy.hasReason {
+  font-size: 13px;
+  color: var(--sub);
+}
+.flowWhy svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+}
+.flowWhy:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.whyEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.whyEditor textarea {
+  width: 100%;
+  min-height: 54px;
+  max-height: 22vh;
+  resize: vertical;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  background: var(--bg);
+  font-size: 14px;
+}
+.whyEditor > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.whyEditor button:last-child {
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 18px;
+  padding-inline: 14px;
+}
+.turnTarget .bubble {
+  outline: 2px solid #628afb88;
+  outline-offset: 2px;
+}
+.turnTarget {
+  padding-top: 5px;
+}
+.sentCitation {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  color: var(--sub);
+  border-left: 2px solid #638afa;
+  padding-left: 9px;
+  margin: 3px 0 8px;
+  line-height: 1.5;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+button.sentCitation:hover {
+  text-decoration: underline;
+}
+.resumeChoice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  text-align: left;
+  border-radius: 9px;
+  width: 100%;
+  padding: 9px 10px;
+}
+.resumeChoice:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.resumeChoice span {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.resumeChoice small {
+  grid-column: 1/-1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sub);
+}
+.resumeChoice svg {
+  color: var(--quiet);
+}

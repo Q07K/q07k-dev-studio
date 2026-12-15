@@ -308,7 +308,6 @@ main[hidden] {
 .notice,
 .activity,
 .filters,
-.editorBar,
 .formats,
 .modes,
 .ref {
@@ -886,8 +885,7 @@ main .notice {
   font-size: 14px;
   color: var(--sub);
 }
-.reader,
-.preview {
+.reader {
   max-width: 780px;
   margin-inline: auto;
 }
@@ -905,8 +903,7 @@ main .notice {
   overflow-wrap: anywhere;
   padding-bottom: 30px;
 }
-.prose h1,
-.preview h1 {
+.prose h1 {
   font-size: 1.85em;
   font-weight: 740;
   line-height: 1.36;
@@ -995,12 +992,6 @@ main.editing {
   min-height: 0;
   min-width: 0;
 }
-.editorBar {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding-bottom: 15px;
-  border-bottom: 1px solid var(--line);
-}
 .modes {
   padding: 3px;
   background: var(--panel);
@@ -1020,14 +1011,7 @@ main.editing {
   gap: 20px;
   padding-top: 18px;
 }
-.split {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.split:has(.refs) {
-  grid-template-columns: minmax(210px, 38%) minmax(0, 1fr);
-}
-.refs,
-.preview {
+.refs {
   min-height: 0;
   min-width: 0;
   overflow: auto;
@@ -1137,9 +1121,6 @@ main.editing {
 .paper .cm-placeholder {
   color: var(--quiet);
 }
-.preview .prose {
-  font-size: 18px;
-}
 @media (max-width: 1060px) {
   .bar {
     gap: 6px;
@@ -1193,25 +1174,8 @@ main.editing {
   .noteRow small:last-child {
     display: none;
   }
-  .split .formats {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .split .formats button {
-    width: 26px;
-  }
-  .editorBar button {
-    font-size: 12px;
-    padding-inline: 8px;
-  }
-  .preview .prose {
-    font-size: 16px;
-  }
 }
 @media (prefers-color-scheme: dark) {
-  .paper .cm-line span:not(.cm-placeholder) {
-    color: var(--ink);
-  }
   .book {
     filter: brightness(0.82);
   }
@@ -1252,6 +1216,15 @@ main.editing {
 }
 .styleSwatch {
   padding: 20px;
+}
+.artWorkspace .styleSwatch {
+  padding: 10px 12px;
+  gap: 6px;
+  font-size: 13px;
+}
+.artWorkspace .styleSwatch i {
+  width: 14px;
+  height: 14px;
 }
 .styleSwatch i {
   width: 24px;
@@ -1441,16 +1414,4 @@ main.editing {
   max-width: 100%;
   height: auto;
   border-radius: 10px;
-}
-@media (max-width: 970px) {
-  .editorBar {
-    gap: 5px;
-  }
-  .editorBar .modes {
-    order: 5;
-    margin-left: 0;
-  }
-  .editorBar .deleteDraft {
-    margin-left: auto;
-  }
 }

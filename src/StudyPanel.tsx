@@ -6,17 +6,18 @@ import {
   ChevronRight,
   CornerDownRight,
   History,
-  LockKeyhole,
   MessageCircleQuestion,
   Plus,
   X,
 } from "lucide-react";
 import { when, type Draft } from "./model";
-import { Button } from "./ui";
+import { Button, Hint } from "./ui";
 import {
   addQuestion,
   locate,
   outstanding,
+  revisitTitle,
+  revisitTurns,
   type Inquiry,
   type Study,
 } from "./study";
@@ -105,6 +106,7 @@ export function StudyPanel({
               ? "질문 살펴보기"
               : "탐구 기록"}
         </h3>
+        <Hint lock text="비공개 · 이 PC에 작성 순서대로 저장" />
         <Button
           className="ml-auto"
           size="icon"
@@ -117,9 +119,6 @@ export function StudyPanel({
       <div className="studyScroll" ref={scroll}>
         {panel === "list" && (
           <>
-            <small className="studyHint">
-              <LockKeyhole /> 나만 보는 기록 · 작성 순서
-            </small>
             <details open={!!study.goal || undefined}>
               <summary>오늘의 목표 (선택)</summary>
               <textarea
@@ -139,14 +138,7 @@ export function StudyPanel({
               </Button>
             )}
             {!questions.length && (
-              <div className="studyEmpty">
-                <MessageCircleQuestion />
-                <strong>어디에서 궁금해졌나요?</strong>
-                <p>
-                  본문에서 한 구절을 선택하고 질문을 남겨 보세요. 글의 순서를
-                  바꿔도 여기에는 처음 탐구한 순서가 남아요.
-                </p>
-              </div>
+              <small className="studyHint">본문 구절 선택 후 질문 추가</small>
             )}
             {questions.map(item)}
             {!pending && (
@@ -228,7 +220,6 @@ export function StudyPanel({
                 취소
               </Button>
             </div>
-            <small>본문과 별도로 이 PC에만 보관해요.</small>
           </form>
         )}
         {focused && (
@@ -347,6 +338,7 @@ export function WrapUp({
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const left = outstanding(study);
+  const saved = revisitTurns(study);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -388,21 +380,21 @@ export function WrapUp({
             ))}
           </details>
         )}
-        {!!left.length && (
+        {!!(left.length + saved.length) && (
           <details>
             <summary>
               <ChevronRight />
-              남은 질문 {left.length}개
+              다시 볼 질문 {left.length + saved.length}개
             </summary>
+            {saved.map((t) => (
+              <p key={t.id}>{revisitTitle(t)}</p>
+            ))}
             {left.map((q) => (
               <p key={q.id}>{q.text}</p>
             ))}
           </details>
         )}
-        {study.pending && <small>작성 중인 질문도 함께 보관해요.</small>}
-        <p className="studyHint">
-          남은 질문은 다음에 이어가도 돼요. 본문은 그대로 유지돼요.
-        </p>
+
         {failed && (
           <p role="alert" className="red">
             저장하지 못했어요. 입력한 내용을 유지하고 있어요.

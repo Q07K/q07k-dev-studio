@@ -6,10 +6,12 @@ export function Markdown({
   body,
   id,
   showUrls,
+  source,
 }: {
   body: string;
   id?: string;
   showUrls?: boolean;
+  source?: (url: string) => void;
 }) {
   return (
     <article className="prose">
@@ -18,7 +20,16 @@ export function Markdown({
         components={{
           a: ({ children, href }) => (
             <span className="link">
-              {children}
+              {source && href?.startsWith("https://") ? (
+                <button
+                  className="underline text-left"
+                  onClick={() => source(href)}
+                >
+                  {children} ↗
+                </button>
+              ) : (
+                children
+              )}
               {showUrls &&
                 href?.startsWith("https://") &&
                 String(children) !== href && (

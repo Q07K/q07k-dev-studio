@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FolderOpen, RefreshCw, CheckCircle2, Globe } from "lucide-react";
-import { Button } from "./ui";
+import { Button, Hint, ThumbnailStyle } from "./ui";
+import { CodexLimits } from "./CodexLimits";
+import { invalidateLimits } from "./limitsStore";
 
 type Paths = { codex: string | null; gh: string | null; blog: string | null };
 type Status = {
@@ -40,12 +42,18 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
   const select = (name: keyof Paths, reset = false) =>
     task("연결 경로 선택 중", async () => {
       setPaths(await invoke<Paths>("choose_connection", { kind: name, reset }));
+      if (name === "codex") invalidateLimits();
     });
   const check = (login = false) =>
     task(
       login ? "브라우저에서 로그인을 완료하세요." : "연결 확인 중…",
       async () => {
-        if (ai) setInfo(await invoke<string>("check_codex", { login }));
+        if (ai)
+          setInfo(
+            await invoke<string>("check_codex", { login }).finally(
+              invalidateLimits,
+            ),
+          );
         else setStatus(await invoke<Status>("check_blog"));
       },
     );
@@ -56,11 +64,7 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
     });
   return (
     <>
-      <p>
-        {ai
-          ? "편집기에서 장면을 설명하면 Codex로 썸네일과 본문 그림을 만듭니다."
-          : "이 PC의 gh 인증으로 원고를 Q07K.dev Blog에 발행합니다."}
-      </p>
+      {ai && <CodexLimits />}
       <h3>실행 파일</h3>
       <div className="connectionRow">
         <span>{paths?.[kind] || kind + ".exe · 자동 찾기"}</span>
@@ -86,20 +90,7 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
       {ai ? (
         <>
           <h3>썸네일 스타일</h3>
-          <div className="styleSwatch">
-            <span>크림색 모눈종이 · 갈색 색연필</span>
-            <i />
-            <i />
-            <i />
-          </div>
-          <p>
-            글에서 다루는 문제를 한 장면으로 그립니다. 그림의 중심에 주인공과
-            소품을 두고 글자는 넣지 않습니다.
-          </p>
-          <small>
-            그림을 만들 때 입력한 장면 설명을 전송합니다. Codex의 로그인과 사용
-            한도를 그대로 사용합니다.
-          </small>
+          <ThumbnailStyle />
         </>
       ) : (
         <>
@@ -118,7 +109,10 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
           </div>
           <dl>
             <div>
-              <dt>계정</dt>
+              <dt>
+                계정{" "}
+                <Hint text="기존 개인 계정 사용 · Studio에 인증 토큰을 저장하거나 계정을 전환하지 않음" />
+              </dt>
               <dd>Q07K</dd>
             </div>
             <div>
@@ -130,10 +124,6 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
               <dd>GitHub Actions → Pages</dd>
             </div>
           </dl>
-          <small>
-            기존 개인 계정만 사용합니다. Studio는 인증 토큰을 저장하거나 계정을
-            전환하지 않습니다.
-          </small>
         </>
       )}
       <div className="actions mt-3">

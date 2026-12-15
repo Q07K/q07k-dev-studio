@@ -1,0 +1,77 @@
+.fileInfo {
+  margin: auto;
+  width: min(440px, 90vw);
+  max-height: 80vh;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 48px var(--shadow);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.fileInfo::backdrop {
+  background: #17121055;
+}
+.fileInfo header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 12px 22px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.fileInfo header h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.fileInfo > div {
+  padding: 18px 22px 22px;
+  user-select: text;
+}
+.fileInfo h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.fileInfo dl {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 9px;
+  margin: 15px 0;
+  font-variant-numeric: tabular-nums;
+}
+.fileInfo dt,
+.fileInfo small,
+.draftDates {
+  color: var(--sub);
+}
+.fileInfo details,
+.fileInfo p {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.fileInfo summary {
+  color: var(--accent);
+}
+.fileInfo section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.draftDates {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.words .draftStatus {
+  color: var(--accent);
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .cards:has(.draftDates) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

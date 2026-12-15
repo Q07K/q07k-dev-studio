@@ -1,3 +1,4 @@
+import { words } from "./learning.ts";
 import { parse, stringify } from "yaml";
 import type { Study } from "./study";
 
@@ -37,6 +38,7 @@ export interface Entry {
   time: number;
 }
 export interface Draft {
+  created?: number;
   blog?: BlogDraft;
   id: string;
   title: string;
@@ -46,6 +48,7 @@ export interface Draft {
 }
 type PublicationRecord = { sha: string; slug: string };
 export interface BlogDraft {
+  publicTitle?: string;
   slug: string;
   description: string;
   topics: string;
@@ -91,18 +94,11 @@ export function publication(draft: Draft) {
   const { id, title, body, blog } = draft;
   return {
     id,
-    title,
+    title: blog?.publicTitle?.trim() || title,
     body,
     slug: blog?.slug.trim() ?? "",
     description: blog?.description.trim() ?? "",
-    topics: [
-      ...new Set(
-        (blog?.topics ?? "")
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean),
-      ),
-    ],
+    topics: words(blog?.topics ?? ""),
     thumbnail: blog?.thumbnail ?? null,
   };
 }
@@ -168,14 +164,23 @@ export function library(raw: RawLibrary) {
       const { meta, body } = h;
       const title =
         body.match(/^#\s+(.+)$/m)?.[1].trim() || f.name.replace(/\.md$/i, "");
+      const meaning =
+        typeof meta.meaning === "string"
+          ? meta.meaning.trim().slice(0, 160)
+          : "";
+      const keywords = strings(meta.keywords);
       const id = (path: string) => raw.folder + "/" + path;
       notes.push({
         id: id(f.name),
         name: f.name,
-        title,
-        body,
+        title:
+          keywords.join(" · ") ||
+          (title === "학습 키워드"
+            ? strings(meta.tags).join(" · ") || title
+            : title),
+        body: meaning,
         status: String(meta.status || "검증 전"),
-        tags: strings(meta.tags),
+        tags: words([...keywords, ...strings(meta.tags)].join(",")),
         date: String(meta.created || ""),
         related: strings(meta.related)
           .filter((p) => p.startsWith("study/"))
@@ -254,7 +259,13 @@ export function draftText(d: Draft) {
   return (
     "---\n" +
     stringify(
-      { title: d.title, updated: d.time, sources: d.refs, blog: d.blog },
+      {
+        title: d.title,
+        created: d.created,
+        updated: d.time,
+        sources: d.refs,
+        blog: d.blog,
+      },
       { lineWidth: 0 },
     ) +
     "---\n" +
@@ -272,12 +283,16 @@ export function parseDraft(f: FileData): Draft {
     throw Error(f.name + " 원고의 속성을 확인하세요.");
   return {
     id: f.name.slice(0, -3),
+    ...(Number.isFinite(h.meta.created) ? { created: h.meta.created } : {}),
     body: h.body,
     title: h.meta.title,
     refs: strings(h.meta.sources),
     ...(h.meta.blog
       ? {
           blog: {
+            ...(typeof h.meta.blog.publicTitle === "string"
+              ? { publicTitle: h.meta.blog.publicTitle }
+              : {}),
             slug: String(h.meta.blog.slug ?? ""),
             description: String(h.meta.blog.description ?? ""),
             topics: String(h.meta.blog.topics ?? ""),

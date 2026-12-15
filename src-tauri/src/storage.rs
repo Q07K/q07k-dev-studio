@@ -108,7 +108,13 @@ fn move_to_trash(root: &Path, name: &str, revision: &str) -> Result<()> {
     // Keep the original filename even if a restored draft is deleted again.
     let folder = trash.join(Uuid::new_v4().to_string());
     fs::create_dir(&folder).map_err(message)?;
+    let stamp = folder.join("deleted-at");
+    if let Err(error) = fs::write(&stamp, chrono::Utc::now().timestamp_millis().to_string()) {
+        let _ = fs::remove_dir(folder);
+        return Err(message(error));
+    }
     if let Err(error) = fs::rename(path, folder.join(name)) {
+        let _ = fs::remove_file(stamp);
         let _ = fs::remove_dir(folder);
         return Err(message(error));
     }
@@ -119,6 +125,82 @@ fn move_to_trash(root: &Path, name: &str, revision: &str) -> Result<()> {
 fn delete_draft(storage: State<'_, Storage>, name: String, revision: String) -> Result<()> {
     let _guard = storage.1.lock().map_err(message)?;
     move_to_trash(&storage.0, &name, &revision)
+}
+
+#[derive(Serialize)]
+struct TrashEntry {
+    folder: String,
+    name: String,
+    deleted: Option<i64>,
+    header: Option<String>,
+}
+
+// Read only Studio's UUID folders and Markdown front matter on demand.
+fn trash_entries(root: &Path) -> Result<Vec<TrashEntry>> {
+    use std::io::{BufRead, Read};
+    let trash = root.join("trash");
+    if !trash.try_exists().map_err(message)? {
+        return Ok(vec![]);
+    }
+    if !trash.symlink_metadata().map_err(message)?.is_dir() {
+        return Err("휴지통 폴더를 확인해 주세요.".into());
+    }
+    let mut entries = vec![];
+    for item in fs::read_dir(trash).map_err(message)? {
+        let item = item.map_err(message)?;
+        let folder = item.file_name().to_string_lossy().into_owned();
+        if !item.file_type().map_err(message)?.is_dir() || Uuid::parse_str(&folder).is_err() {
+            continue;
+        }
+        let stamp = item.path().join("deleted-at");
+        let deleted = stamp
+            .symlink_metadata()
+            .ok()
+            .filter(|m| m.is_file() && m.len() <= 20)
+            .and_then(|_| fs::read_to_string(stamp).ok()?.parse::<i64>().ok());
+        for file in fs::read_dir(item.path()).map_err(message)? {
+            let file = file.map_err(message)?;
+            let name = file.file_name().to_string_lossy().into_owned();
+            if !draft_name(&name) || !file.file_type().map_err(message)?.is_file() {
+                continue;
+            }
+            let header = fs::File::open(file.path()).ok().and_then(|f| {
+                let mut lines = io::BufReader::new(f.take(256 * 1024)).lines();
+                if lines
+                    .next()?
+                    .ok()?
+                    .trim_start_matches('\u{feff}')
+                    .trim_end()
+                    != "---"
+                {
+                    return None;
+                }
+                let mut text = String::from("---\n");
+                for line in lines {
+                    let line = line.ok()?;
+                    text.push_str(&line);
+                    text.push('\n');
+                    if line.trim_end() == "---" {
+                        return Some(text);
+                    }
+                }
+                None
+            });
+            entries.push(TrashEntry {
+                folder: folder.clone(),
+                name,
+                deleted,
+                header,
+            });
+        }
+    }
+    Ok(entries)
+}
+
+#[tauri::command]
+fn list_trash(storage: State<'_, Storage>) -> Result<Vec<TrashEntry>> {
+    let _guard = storage.1.lock().map_err(message)?;
+    trash_entries(&storage.0)
 }
 
 fn recover(root: &Path, files: std::collections::BTreeMap<String, String>) -> Result<()> {
@@ -140,6 +222,141 @@ fn save_recovery(
 ) -> Result<()> {
     let _guard = storage.1.lock().map_err(message)?;
     recover(&storage.0, files)
+}
+
+// Project-specific examples, file names and links stay outside the webview.
+fn keyword_card(text: &str) -> Option<String> {
+    let normalized = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    let (meta, body) = normalized.strip_prefix("---\n")?.split_once("\n---")?;
+    let heading = body
+        .lines()
+        .find_map(|s| s.strip_prefix("# "))
+        .unwrap_or("");
+    let mut card = String::from("---\n");
+    let mut list = false;
+    for line in meta.lines() {
+        let key = line.split_once(':').map(|(k, _)| k.trim());
+        if list && line.trim_start().starts_with("- ") {
+            card.push_str(line);
+            card.push('\n');
+            continue;
+        }
+        list = matches!(key, Some("tags" | "keywords"));
+        if list || matches!(key, Some("type" | "status" | "created" | "meaning")) {
+            card.push_str(line);
+            card.push('\n');
+        }
+    }
+    let concepts = [
+        "FastAPI",
+        "Python",
+        "Rust",
+        "React",
+        "JavaScript",
+        "TypeScript",
+        "GitHub",
+        "Git",
+        "API",
+        "AWS",
+        "Docker",
+        "Redis",
+        "PostgreSQL",
+        "SQL",
+        "MSA",
+        "RAG",
+        "LLM",
+        "GPU",
+        "CPU",
+        "DB",
+        "HTTP",
+        "SSR",
+        "CSR",
+        "GIL",
+        "AI",
+        "프롬프트",
+        "임베딩",
+        "벡터",
+        "내적",
+        "검색",
+        "캐시",
+        "타임아웃",
+        "작업 큐",
+        "워커",
+        "배포",
+        "로깅",
+        "로그",
+        "동시성",
+        "비동기",
+        "스레드",
+        "프로세스",
+        "메모리",
+        "네트워크",
+        "모델",
+        "추론",
+        "데이터베이스",
+        "트랜잭션",
+        "인증",
+        "테스트",
+        "마크다운",
+    ];
+    let mut found = Vec::new();
+    let mut rest = heading.to_lowercase();
+    let mut context = Vec::new();
+    for concept in concepts {
+        let term = concept.to_lowercase();
+        let matches = if term.is_ascii() {
+            rest.split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|w| w == term)
+        } else {
+            rest.contains(&term)
+        };
+        if matches {
+            found.push(concept);
+            rest = rest.replace(&term, " ");
+        }
+    }
+    // Only controlled vocabulary is inferred. Never copy a sentence from a case study.
+    if !meta.lines().any(|l| l.starts_with("meaning:")) {
+        for (trigger, topic) in [
+            ("타임아웃", "요청 시간 초과"),
+            ("유실", "작업 유실"),
+            ("재배포", "재배포 시 처리"),
+            ("중복", "중복 처리"),
+            ("공유", "자원 공유"),
+            ("분리", "역할 분리"),
+            ("나누기", "역할 분리"),
+            ("무효화", "캐시 무효화"),
+            ("추적", "흐름 추적"),
+            ("병목", "병목 원인"),
+            ("재시도", "재시도 조건"),
+            ("오류", "오류 처리"),
+            ("정확도", "정확도 평가"),
+            ("지연", "지연 시간"),
+            ("비교", "대안 비교"),
+            ("차이", "차이점"),
+            ("동시", "동시 처리"),
+            ("성능", "성능 개선"),
+            ("복구", "복구 방법"),
+            ("연결", "연결 방식"),
+        ] {
+            if body.contains(trigger) && !context.contains(&topic) {
+                context.push(topic);
+            }
+            if context.len() == 3 {
+                break;
+            }
+        }
+        if !context.is_empty() {
+            card.push_str(&format!("meaning: 관련 쟁점 · {}\n", context.join(" · ")));
+        }
+    }
+    card.push_str("---\n# ");
+    card.push_str(&if found.is_empty() {
+        "학습 키워드".to_string()
+    } else {
+        found.join(" · ")
+    });
+    Some(card)
 }
 
 fn scan(folder: PathBuf) -> Library {
@@ -181,9 +398,13 @@ fn scan(folder: PathBuf) -> Library {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
+            let Some(card) = keyword_card(&text) else {
+                skipped += 1;
+                continue;
+            };
             notes.push(Document {
-                name,
-                text,
+                name: hash(name.as_bytes()),
+                text: card,
                 revision: String::new(),
             });
         }
@@ -290,6 +511,47 @@ fn open_folder(storage: State<'_, Storage>) -> Result<()> {
     Ok(())
 }
 
+fn source_url(url: &tauri::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url
+            .domain()
+            .is_some_and(|d| d.contains('.') && !d.trim_end_matches('.').ends_with(".localhost"))
+}
+
+#[tauri::command]
+async fn open_source(app: AppHandle, url: String) -> Result<String> {
+    let url = tauri::Url::parse(&url).map_err(message)?;
+    if !source_url(&url) {
+        return Err("공개 HTTPS 문서 주소를 확인하세요.".into());
+    }
+    let title = format!("Studio · 참고 자료 — {}", url.domain().unwrap());
+    let label = format!("reader-{}", Uuid::new_v4());
+    tauri::WebviewWindowBuilder::new(&app, label.clone(), tauri::WebviewUrl::External(url))
+        .title(title)
+        .inner_size(780., 810.)
+        .incognito(true)
+        .on_navigation(source_url)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .build()
+        .map_err(message)?;
+    Ok(label)
+}
+#[tauri::command]
+async fn source_location(app: AppHandle, label: String) -> Result<String> {
+    let reader = app
+        .get_webview_window(&label)
+        .filter(|_| label.starts_with("reader-"))
+        .ok_or("열려 있는 자료 창을 찾지 못했습니다.")?;
+    let url = reader.url().map_err(message)?;
+    if !source_url(&url) {
+        return Err("원문 주소를 확인하세요.".into());
+    }
+    Ok(url.to_string())
+}
+
 pub fn run() {
     use crate::{integrations::*, publishing::*};
     tauri::Builder::default()
@@ -307,28 +569,40 @@ pub fn run() {
             app.manage(Storage(root, Mutex::new(())));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            load_workspace,
-            read_library,
-            save_document,
-            delete_draft,
-            save_recovery,
-            open_folder,
-            connections,
-            choose_connection,
-            check_codex,
-            ask_codex,
-            stop_chat,
-            generate_art,
-            import_art,
-            load_art,
-            check_blog,
-            request_workflow,
-            enable_pages,
-            review_post,
-            publish_post,
-            deployment_status
-        ])
+        .invoke_handler({
+            fn from_main(
+                handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+            ) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
+            {
+                move |invoke| invoke.message.webview().label() == "main" && handler(invoke)
+            }
+            from_main(tauri::generate_handler![
+                open_source,
+                source_location,
+                load_workspace,
+                read_library,
+                save_document,
+                delete_draft,
+                list_trash,
+                save_recovery,
+                open_folder,
+                connections,
+                choose_connection,
+                check_codex,
+                codex_limits,
+                ask_codex,
+                stop_chat,
+                generate_art,
+                import_art,
+                load_art,
+                check_blog,
+                request_workflow,
+                enable_pages,
+                review_post,
+                publish_post,
+                deployment_status
+            ])
+        })
         .run(tauri::generate_context!())
         .expect("Q07K.dev Studio 실행 실패");
 }
@@ -380,6 +654,9 @@ mod tests {
             .map(|entry| fs::read_to_string(entry.unwrap().path().join(&file)).unwrap())
             .collect();
         assert_eq!(versions.len(), 2);
+        let deleted = trash_entries(root).unwrap();
+        assert_eq!(deleted.len(), 2);
+        assert!(deleted.iter().all(|e| e.deleted.unwrap() > 0));
         assert!(versions.iter().any(|text| text == "최종 수정"));
         assert!(versions.iter().any(|text| text == "복원 후 수정"));
         assert_eq!(fs::read_to_string(root.join(other)).unwrap(), "다른 원고");
@@ -388,6 +665,27 @@ mod tests {
             "기록"
         );
     }
+    #[test]
+    fn old_trash_has_no_invented_date_and_excludes_markdown_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert!(trash_entries(root).unwrap().is_empty());
+        let folder = root.join("trash").join(Uuid::new_v4().to_string());
+        fs::create_dir_all(&folder).unwrap();
+        let file = format!("{}.md", Uuid::new_v4());
+        fs::write(
+            folder.join(&file),
+            "---\r\ntitle: old\r\n---\r\nprivate body",
+        )
+        .unwrap();
+        fs::write(folder.join("other.md"), "not a draft").unwrap();
+        let entries = trash_entries(root).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, file);
+        assert_eq!(entries[0].deleted, None);
+        assert_eq!(entries[0].header.as_deref(), Some("---\ntitle: old\n---\n"));
+    }
+
     #[test]
     fn recovery_never_replaces_a_modified_file() {
         let dir = tempfile::tempdir().unwrap();
@@ -417,6 +715,22 @@ mod tests {
         .is_err());
     }
     #[test]
+    fn source_window_limits_navigation() {
+        for url in [
+            "file:///C:/file.txt",
+            "http://example.org",
+            "https://tauri.localhost",
+            "https://user:pass@example.org",
+            "https://127.0.0.1",
+        ] {
+            assert!(!source_url(&tauri::Url::parse(url).unwrap()));
+        }
+        assert!(source_url(
+            &tauri::Url::parse("https://example.org/docs").unwrap()
+        ));
+    }
+
+    #[test]
     fn read_only_library() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("노트");
@@ -427,7 +741,12 @@ mod tests {
         fs::write(path.join("c.md"), "plain").unwrap();
         let lib = scan(tmp.path().to_owned());
         assert_eq!(lib.notes.len(), 1);
-        assert_eq!(lib.notes[0].name, "노트/a.md");
+        assert!(!lib.notes[0].name.contains("노트"));
+        let card=keyword_card("---\ntype: study\ntags: [백엔드]\nrelated: [private.md]\n---\n# 내부고객 API 작업 큐\n비공개 사례").unwrap();
+        assert!(card.contains("API · 작업 큐") && card.contains("백엔드"));
+        for private in ["내부고객", "비공개", "private.md"] {
+            assert!(!card.contains(private));
+        }
         assert_eq!(fs::read_to_string(path.join("a.md")).unwrap(), text);
     }
 }

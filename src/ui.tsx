@@ -3,13 +3,40 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Info, LockKeyhole } from "lucide-react";
+
+export function Hint({ text, lock = false }: { text: string; lock?: boolean }) {
+  const Icon = lock ? LockKeyhole : Info;
+  return (
+    <span
+      className="inline-flex align-middle text-[var(--quiet)] cursor-help"
+      role="img"
+      aria-label={text}
+      title={text}
+    >
+      <Icon className="size-3.5" aria-hidden="true" />
+    </span>
+  );
+}
+
+export function ThumbnailStyle() {
+  return (
+    <div className="styleSwatch">
+      <span>크림색 모눈종이 · 갈색 색연필</span>
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}
 
 export function StudioBrand() {
   return (
     <span className="brand" lang="en">
       <img src="/avatar.png" width="40" height="40" alt="" />
-      <span>Q07K<span className="brand-domain">.dev</span></span>
+      <span>
+        Q07K<span className="brand-domain">.dev</span>
+      </span>
       <span className="brand-product">Studio</span>
     </span>
   );

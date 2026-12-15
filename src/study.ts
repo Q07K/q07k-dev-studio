@@ -1,3 +1,4 @@
+import type { Origin, Source, Milestone, Keyword } from "./learning";
 // These records live exclusively in the private journal, never in a Draft.
 export type Passage = {
   text: string;
@@ -17,12 +18,40 @@ export type Inquiry = QuestionInput & {
   answer: string;
   answeredAt?: number;
 };
+export type Citation = {
+  text: string;
+  source?: Passage;
+  sourceTurn?: string;
+  // Context for repeated passages stays in the local journal.
+  before?: string;
+  after?: string;
+};
+type ChatDraft = { message?: string; quote?: string; citations?: Citation[] };
 export type ChatTurn = {
+  reviewVersion?: number;
+  revisit?: boolean;
+  citations?: Citation[];
+  reason?: string;
+  sourceTurn?: string;
+  thread?: string;
   id: string;
   question: string;
   answer?: string;
   error?: string;
 };
+
+export function quotedMessage(quote: string | undefined, question: string) {
+  if (!quote?.trim()) return question.trim();
+  return (
+    quote
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => "> " + line)
+      .join("\n") +
+    "\n\n" +
+    question.trim()
+  );
+}
 
 export function chatHistory(turns: ChatTurn[]) {
   return turns
@@ -34,15 +63,201 @@ export function chatHistory(turns: ChatTurn[]) {
     }));
 }
 
-export type Study = {
+export type Study = ChatDraft & {
+  workedAt?: number;
+  versions?: NoteVersion[];
+  readerQuestion?: string;
+  sources?: Source[];
+  origin?: Origin;
+  keywords?: Keyword[];
+  milestones?: Milestone[];
+  scene?: string;
   chat?: ChatTurn[];
-  message?: string;
+  activeThread?: string;
+  threadDrafts?: Record<string, ChatDraft>;
   goal: string;
   questions: Inquiry[];
   pending?: QuestionInput;
   position?: { at: number; excerpt: string; before: string; after: string };
   finishedAt?: number;
 };
+export type NoteVersion = {
+  title: string;
+  body: string;
+  time: number;
+  reason?: string;
+};
+
+export function revisitTitle(turn: ChatTurn) {
+  return turn.reviewVersion && turn.answer
+    ? turn.answer.trim()
+    : splitQuote(turn).prompt;
+}
+
+export function revisitTurns(study?: Study) {
+  return study?.chat?.filter((turn) => turn.revisit).reverse() ?? [];
+}
+// Older journals have one chronological list. Keep turn IDs for linked notes.
+export const mainThread = "main";
+export function threadTurns(
+  study: Study,
+  id = study.activeThread ?? mainThread,
+) {
+  return (study.chat ?? []).filter((t) => (t.thread ?? mainThread) === id);
+}
+
+export function switchThread(study: Study, id: string): Partial<Study> {
+  const current = study.activeThread ?? mainThread;
+  if (current === id) return {};
+  const drafts = { ...study.threadDrafts };
+  const { message, quote, citations } = drafts[id] ?? {};
+  delete drafts[id];
+  if (study.message || study.quote)
+    drafts[current] = {
+      message: study.message,
+      quote: study.quote,
+      citations: study.citations,
+    };
+  return { activeThread: id, threadDrafts: drafts, message, quote, citations };
+}
+
+// Only the explicit + action takes the selected passage into a fresh thread.
+export function newThread(study: Study, id: string): Partial<Study> {
+  const keepDraft = !!study.message?.trim();
+  const prior = keepDraft
+    ? study
+    : { ...study, quote: undefined, citations: undefined };
+  return {
+    ...switchThread(prior, id),
+    quote: study.quote,
+    citations: study.citations,
+  };
+}
+
+export function citePassage(body: string, source: Passage): Citation {
+  const text = source.text.trim();
+  const start = source.start + source.text.indexOf(text),
+    end = start + text.length;
+  return {
+    text,
+    source: passage(body, start, end),
+    before: body.slice(Math.max(0, start - 36), start),
+    after: body.slice(end, end + 36),
+  };
+}
+
+export function appendCitation(
+  study: Study,
+  citation: Citation,
+): Partial<Study> {
+  const citations =
+    study.citations ?? (study.quote ? [{ text: study.quote }] : []);
+  return {
+    quote: [study.quote, citation.text].filter(Boolean).join("\n"),
+    citations: [...citations, citation],
+  };
+}
+
+export function citationPosition(body: string, c: Citation) {
+  if (c.sourceTurn || !c.text) return -1;
+  if (!c.source) return unique(body, c.text);
+  if (!c.source.ambiguous) return locate(body, c.source);
+  if (!c.before && !c.after) return -1;
+  const at = unique(body, (c.before ?? "") + c.text + (c.after ?? ""));
+  return at < 0 ? -1 : at + (c.before?.length ?? 0);
+}
+
+export function splitQuote(turn: ChatTurn) {
+  const match =
+    turn.citations?.length === 0
+      ? null
+      : turn.question.match(/^((?:> [^\n]*\n)+)\n/);
+  return {
+    prompt: match ? turn.question.slice(match[0].length) : turn.question,
+    // v0.5 stored a Markdown quote in the question itself.
+    citations:
+      turn.citations ??
+      (match
+        ? [
+            {
+              text: match[1].slice(0, -1).replace(/^> /gm, ""),
+              sourceTurn: turn.sourceTurn,
+            },
+          ]
+        : []),
+  };
+}
+
+export type FlowGroup = {
+  key: string;
+  text: string;
+  at: number;
+  sourceTurn?: string;
+  items: { turn: ChatTurn; prompt: string }[];
+};
+// One entry per conversation, anchored at its most recent question on this passage.
+export function passageConversations(group: FlowGroup) {
+  const byThread = new Map<string, FlowGroup["items"][number]>();
+  for (const item of group.items) {
+    const thread = item.turn.thread ?? mainThread;
+    byThread.delete(thread);
+    byThread.set(thread, item);
+  }
+  return [...byThread.values()].reverse();
+}
+
+export function questionFlow(body: string, chat: ChatTurn[] = []): FlowGroup[] {
+  const groups = new Map<string, FlowGroup>();
+  for (const turn of chat) {
+    const { prompt, citations } = splitQuote(turn);
+    for (const c of citations.length ? citations : [{ text: "" }]) {
+      const at = citationPosition(body, c);
+      const key = JSON.stringify([
+        c.sourceTurn,
+        at,
+        c.text,
+        at < 0 ? c.source?.start : null,
+      ]);
+      let group = groups.get(key);
+      if (!group) {
+        group = { key, text: c.text, at, sourceTurn: c.sourceTurn, items: [] };
+        groups.set(key, group);
+      }
+      if (group.items.at(-1)?.turn !== turn) group.items.push({ turn, prompt });
+    }
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      (a.at < 0 ? Infinity : a.at) - (b.at < 0 ? Infinity : b.at) ||
+      Number(!a.text) - Number(!b.text),
+  );
+}
+
+export function threadOptions(study: Study) {
+  const labels = new Map<string, string>();
+  const active = study.activeThread ?? mainThread;
+  for (const t of study.chat ?? []) {
+    const id = t.thread ?? mainThread;
+    const title =
+      labels.get(id) ??
+      (t.reviewVersion
+        ? "v" + t.reviewVersion + " · " + revisitTitle(t)
+        : t.question.replace(/^(?:> [^\n]*\n)+\n/, "").trim());
+    labels.delete(id);
+    labels.set(id, title);
+  }
+  for (const [id, draft] of Object.entries({
+    ...study.threadDrafts,
+    [active]: study,
+  })) {
+    if (!labels.has(id)) {
+      const text = draft.message?.trim() || draft.quote?.trim();
+      labels.set(id, text ? "작성 중 · " + text : "새 대화");
+    }
+  }
+  return [...labels].reverse();
+}
+
 export const initialStudy: Study = { goal: "", questions: [] };
 
 // Never use the old offset alone. An edit can put an unrelated sentence there.

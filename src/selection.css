@@ -1,0 +1,150 @@
+.selectionMenu {
+  position: fixed;
+  z-index: 50;
+  max-width: calc(100vw - 16px);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid light-dark(#16120e1c, #ffffff29);
+  border-radius: 14px;
+  box-shadow:
+    0 2px 5px #2115080a,
+    0 6px 24px light-dark(#24150515, #0005);
+  font-size: 14px;
+  line-height: 1.5;
+  user-select: none;
+}
+.pickBar,
+.pickCompose > div,
+.selectionMenu button,
+.chatQuote {
+  display: flex;
+  align-items: center;
+}
+.selectionMenu button {
+  height: 32px;
+  padding: 0 10px;
+  gap: 9px;
+  border-radius: 9px;
+  white-space: nowrap;
+  justify-content: center;
+}
+.selectionMenu button:hover,
+.selectionMenu button:focus-visible {
+  background: var(--hover);
+}
+.pickBar,
+.pickList {
+  padding: 4px;
+}
+.pickBar i {
+  height: 15px;
+  width: 1px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.pickList button {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 142px;
+  height: 35px;
+}
+.selectionMenu svg,
+.chatQuote svg {
+  width: 16px;
+  height: 16px;
+  color: var(--sub);
+}
+.pickCompose {
+  padding: 8px 10px 10px 14px;
+  width: min(356px, calc(100vw - 20px));
+}
+.pickCompose > div,
+.chatQuote {
+  gap: 10px;
+  justify-content: space-between;
+}
+.pickCompose > div + div {
+  align-items: flex-end;
+  margin-top: 4px;
+}
+.pickCompose blockquote,
+.chatQuote span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--quiet);
+  border-left: 2px solid var(--line);
+  padding-left: 9px;
+}
+.pickCompose textarea {
+  min-width: 0;
+  flex: 1;
+  display: block;
+  resize: none;
+  field-sizing: content;
+  min-height: 30px;
+  max-height: min(132px, 24vh);
+  outline: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  padding: 4px 0;
+  user-select: text;
+}
+.pickCompose button {
+  flex: none;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+}
+.pickCompose .pickSend {
+  background: var(--ink);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+.pickCompose .pickSend:hover {
+  background: var(--ink);
+  opacity: 0.84;
+}
+.pickCompose .pickSend:disabled {
+  opacity: 0.22;
+  cursor: default;
+}
+.pickCompose .pickSend svg {
+  color: var(--bg);
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
+}
+.pickCompose small {
+  display: block;
+  color: var(--accent);
+  margin-top: 7px;
+}
+.chatQuote {
+  margin-bottom: 6px;
+}
+.chatQuote span {
+  border-color: var(--accent);
+}
+.chatQuote button {
+  flex: none;
+  padding: 3px;
+}
+::highlight(studio-quote) {
+  background: light-dark(#d9e5fe, #425b91);
+  color: var(--ink);
+}
+.cm-content ::selection,
+.cm-content::selection,
+.chat .prose ::selection {
+  background: light-dark(#d9e5fe, #425b91);
+}
+.paper .cm-editor .cm-selectionBackground,
+.paper .cm-editor.cm-focused .cm-selectionBackground {
+  background: light-dark(#d9e5fe, #425b91);
+}

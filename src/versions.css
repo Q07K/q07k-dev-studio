@@ -1,0 +1,96 @@
+.versionBox {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.versionBox small {
+  color: var(--sub);
+  line-height: 1.55;
+}
+.versionBox small.versionMatch {
+  color: var(--accent);
+}
+.versionBox .field {
+  margin-top: 0;
+}
+.versionBox textarea.field {
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.versionBox textarea::selection {
+  background: var(--rust);
+  color: white;
+}
+.versionMemo {
+  font-weight: 550;
+}
+.versionCompare,
+.versionMatch,
+.versionLink {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.versionLink {
+  text-align: left;
+  font-size: 13px;
+  color: var(--accent);
+}
+.versionLink svg {
+  flex-shrink: 0;
+}
+.versionLink span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.versionCompare {
+  font-weight: 600;
+  font-size: 13px;
+}
+.versionCompare select {
+  background: var(--bg);
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+.versionDiff {
+  max-height: 28vh;
+  overflow: auto;
+  border-radius: 8px;
+}
+.versionDiff > div + div {
+  margin-top: 6px;
+}
+.versionDiff ins,
+.versionDiff del {
+  display: block;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.65;
+  text-decoration: none;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+.versionDiff del {
+  background: light-dark(#fceceb, #452726);
+  color: light-dark(#8e3730, #ffc5bc);
+}
+.versionDiff ins {
+  background: light-dark(#e4f4ea, #19382a);
+  color: light-dark(#1a6043, #a5e6c5);
+}
+.turn .revisit[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.reviewReturn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 8px;
+}

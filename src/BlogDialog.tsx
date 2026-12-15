@@ -1,3 +1,5 @@
+import { invalidateLimits } from "./limitsStore";
+import { imageBlock, words } from "./learning";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -19,7 +21,7 @@ import {
   type Draft,
   type BlogDraft,
 } from "./model";
-import { Button } from "./ui";
+import { Button, ThumbnailStyle } from "./ui";
 
 export function ArtworkImage({
   id,
@@ -69,6 +71,9 @@ const label = {
 };
 export function BlogDialog({
   tool,
+  initialScene,
+  thumbnail,
+  knownTags,
   draft,
   change,
   insert,
@@ -76,6 +81,9 @@ export function BlogDialog({
   flush,
 }: {
   tool: "images" | "publish";
+  initialScene: string;
+  thumbnail: boolean;
+  knownTags: string[];
   draft: Draft;
   change: (data: BlogDraft) => void;
   insert: (text: string) => void;
@@ -90,10 +98,12 @@ export function BlogDialog({
     images: [],
   };
   const patch = (fields: Partial<BlogDraft>) => change({ ...blog, ...fields });
-  const [thumb, setThumb] = useState(!blog.thumbnail);
-  const [selected, setSelected] = useState(blog.thumbnail || blog.images[0]);
+  const thumb = thumbnail;
+  const [selected, setSelected] = useState(
+    (thumbnail && blog.thumbnail) || blog.images[0],
+  );
   const [alt, setAlt] = useState("");
-  const [scene, setScene] = useState("");
+  const [scene, setScene] = useState(initialScene.slice(0, 1500));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review>();
@@ -149,7 +159,7 @@ export function BlogDialog({
               id: draft.id,
               thumbnail: thumb,
               scene,
-            });
+            }).finally(invalidateLimits);
         if (!name) return;
         patch({ images: [name, ...blog.images.filter((n) => n !== name)] });
         setSelected(name);
@@ -207,7 +217,9 @@ export function BlogDialog({
       <header>
         <h2 id="blog-title">
           {images
-            ? "원고 이미지"
+            ? thumb
+              ? "썸네일"
+              : "본문 이미지"
             : !action
               ? "발행 관리"
               : review
@@ -230,24 +242,7 @@ export function BlogDialog({
       {images ? (
         <div className="artWorkspace">
           <div className="toolStack">
-            <div className="modes">
-              {["썸네일", "본문 이미지"].map((label, i) => (
-                <Button
-                  key={label}
-                  variant={thumb === (i === 0) ? "outline" : "ghost"}
-                  size="sm"
-                  disabled={working}
-                  onClick={() => setThumb(!i)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-            <p>
-              {thumb
-                ? "크림색 모눈종이 위에 갈색 색연필과 파스텔로 문제의 한 장면을 그립니다."
-                : "개념이나 순서를 설명하는 가로형 삽화를 만듭니다."}
-            </p>
+            {thumb && <ThumbnailStyle />}
             <label>
               장면 설명
               <textarea
@@ -280,10 +275,7 @@ export function BlogDialog({
               <ImagePlus />
               PNG 가져오기
             </Button>
-            <small>
-              위 설명과 그림 스타일을 Codex에 보냅니다. 생성한 그림은 이 원고에
-              보관합니다.
-            </small>
+            <small>Codex 전송 항목 · 장면 설명, 그림 스타일</small>
           </div>
           <div className="toolStack">
             <div className="artBoard">
@@ -295,10 +287,7 @@ export function BlogDialog({
                   alt="선택한 그림"
                 />
               ) : (
-                <>
-                  <ImagePlus />
-                  <span>생성한 그림이 여기에 표시됩니다.</span>
-                </>
+                <ImagePlus aria-hidden="true" />
               )}
             </div>
             {blog.images.length > 0 && (
@@ -342,7 +331,7 @@ export function BlogDialog({
               ) : (
                 <>
                   <label>
-                    이미지 설명
+                    이미지 설명 · 선택
                     <input
                       className="field"
                       maxLength={180}
@@ -352,17 +341,9 @@ export function BlogDialog({
                     />
                   </label>
                   <Button
-                    disabled={working || !alt.trim()}
+                    disabled={working}
                     variant="outline"
-                    onClick={() =>
-                      insert(
-                        "\n\n![" +
-                          alt.trim().replace(/[\[\]\\]/g, "") +
-                          "](/assets/" +
-                          selected +
-                          ")\n\n",
-                      )
-                    }
+                    onClick={() => insert(imageBlock(selected, alt))}
                   >
                     커서 위치에 삽입
                   </Button>
@@ -374,7 +355,9 @@ export function BlogDialog({
         <div className="toolStack">
           <div className="publishSummary">
             <div>
-              <strong>{draft.title || "제목 없는 글"}</strong>
+              <strong>
+                {blog.publicTitle?.trim() || draft.title || "제목 없는 글"}
+              </strong>
               <p>
                 {published ? "글 주소" : "삭제 요청한 주소"} · {url}
                 {record.slug}/
@@ -504,7 +487,9 @@ export function BlogDialog({
                   />
                 )}
                 <div>
-                  <strong>{draft.title || "제목 없는 글"}</strong>
+                  <strong>
+                    {blog.publicTitle?.trim() || draft.title || "제목 없는 글"}
+                  </strong>
                   <p>Q07K.dev Blog · Q07K · main</p>
                   {action === "update" && (
                     <p>
@@ -624,13 +609,15 @@ export function BlogDialog({
                       disabled={working}
                       placeholder="HTTP, 캐시"
                       value={blog.topics}
+                      onBlur={(e) =>
+                        patch({
+                          topics: words(e.target.value, knownTags).join(", "),
+                        })
+                      }
                       onChange={(e) => patch({ topics: e.target.value })}
                     />
                   </label>
-                  <small>
-                    태그는 쉼표로 구분합니다. 참고 노트와 개인 기록은 제외되며
-                    본문에 직접 쓴 내용은 공개됩니다.
-                  </small>
+                  <small>본문 공개 · 학습 키워드와 개인 기록 제외</small>
                 </div>
               )
             )}

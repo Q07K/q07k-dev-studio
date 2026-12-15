@@ -6,6 +6,7 @@ import { WindowBar } from "./WindowBar";
 import type { Workspace } from "./model";
 import "./style.css";
 import "./study.css";
+import "./learning.css";
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {

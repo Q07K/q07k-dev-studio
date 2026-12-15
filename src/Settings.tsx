@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   ArrowLeft,
   CircleUserRound,
@@ -10,7 +12,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import type { Library } from "./model";
-import { Button, Head, StudioBrand } from "./ui";
+import { Button, Head, Hint, StudioBrand } from "./ui";
 import { ConnectionPanel } from "./Connections";
 
 const pages = {
@@ -22,6 +24,24 @@ const pages = {
   gh: { title: "GitHub CLI", icon: Github },
 };
 export type SettingsPage = keyof typeof pages;
+
+function StudioVersion() {
+  const [version, setVersion] = useState("확인 중…");
+  useEffect(() => {
+    void getVersion().then(
+      (value) => setVersion("v" + value),
+      () => setVersion("확인 불가"),
+    );
+  }, []);
+  return (
+    <footer className="railFoot">
+      <hr />
+      <small className="flex justify-between px-2.5 py-1.5">
+        Studio 버전 <span>{version}</span>
+      </small>
+    </footer>
+  );
+}
 
 export function SettingsSidebar({
   page,
@@ -75,6 +95,7 @@ export function SettingsSidebar({
         {item("codex")}
         {item("gh")}
       </nav>
+      <StudioVersion />
     </aside>
   );
 }
@@ -110,7 +131,6 @@ export function SettingsPanel({
         {(page === "codex" || page === "gh") && <ConnectionPanel kind={page} />}
         {page === "profile" && (
           <>
-            <p>이 PC에서 사용하는 로컬 프로필입니다.</p>
             <dl>
               <div>
                 <dt>이름</dt>
@@ -137,8 +157,10 @@ export function SettingsPanel({
         )}
         {page === "library" && (
           <>
-            <p>연결한 공부 폴더의 Markdown 노트를 읽기 전용으로 불러옵니다.</p>
-            <h3>공부 폴더</h3>
+            <h3>
+              공부 폴더{" "}
+              <Hint text="원문을 제외한 학습 키워드와 맥락만 읽습니다." />
+            </h3>
             <p>{library.folder}</p>
             <small role="status">
               공부 노트 {library.notes.length}개 · 읽지 못한 파일{" "}
@@ -162,7 +184,6 @@ export function SettingsPanel({
         )}
         {page === "storage" && (
           <>
-            <p>원고와 공부 기록은 이 PC에 자동으로 저장됩니다.</p>
             <h3>내 원고와 공부 기록</h3>
             <p>{path}</p>
             <div>
