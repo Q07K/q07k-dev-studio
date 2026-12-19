@@ -30,7 +30,7 @@ related: [shared/requirements/design-system.md, shared/decisions/studio-major-ve
 | 프로젝트 사례를 빼고 학습 키워드와 맥락만 다시 보기 | `shared/requirements/study-keywords.md` | v0.4 첫 구현, 실사용 확인 전 |
 | 본문을 쓰면서 블록을 넣고 제목과 태그를 고르기 | `shared/requirements/editor-tools.md` | v0.12.3 큰 글자와 위아래 가로선으로 인용문 표시 |
 | 원고의 생성, 수정, 마지막 작업과 삭제 시각 확인 | `shared/requirements/draft-info.md` | v0.7 원고 카드, 파일 정보와 휴지통 구현 |
-| 글을 시작하고 원고 옆에서 AI에게 질문과 피드백 받기 | `shared/requirements/study-dialogue.md` | v0.12.14 최신 대화 이동 버튼을 입력칸에서 분리해 대화 아래에 표시 |
+| 글을 시작하고 원고 옆에서 AI에게 질문과 피드백 받기 | `shared/requirements/study-dialogue.md` | v0.12.24 피드백 말풍선에 한 개부터 미확인 항목 수 표시 |
 | 구절에서 질문을 나누고 원고 마무리 후 같은 자리에서 이어 쓰기 | `shared/requirements/study-to-draft.md` | Windows v0.2 첫 집필 피드백을 받아 v0.3에서 구절 메모와 AI 질문 분리 |
 | SiloRoot 학습 키워드로 시작해 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` | v0.4부터 키워드와 맥락만 표시함 |
 | Codex CLI로 썸네일과 본문 이미지 생성 | `shared/requirements/article-images.md` | 구현 후 실제 생성 확인 대기 |

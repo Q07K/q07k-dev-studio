@@ -1,6 +1,7 @@
 import { MapMode, type Transaction } from "@codemirror/state";
 import { invertedEffects } from "@codemirror/commands";
 import { movedBlocks } from "./blocks.ts";
+import { feedbackRange, type FeedbackQuote } from "./feedback.ts";
 import {
   bodyRevision,
   citationPosition,
@@ -88,17 +89,75 @@ export function trackPassages(study: Study, tr: Transaction): Study {
   }
   next.questions = study.questions.map(question);
   if (study.pending) next.pending = question(study.pending);
-  const track = (source: Passage) => map(source, locate(before, source));
+  function trackFeedback(source: FeedbackQuote): FeedbackQuote {
+    const target = feedbackRange(before, source);
+    const { edited, ...original } = source;
+    const detached = { ...original, anchor: null };
+    if (!target) return detached;
+    const { from: start, to: end } = target;
+    const block = moves?.find((m) => m.from <= start && end <= m.to);
+    let from = tr.changes.mapPos(start, 1);
+    let to = tr.changes.mapPos(end, -1);
+    if (start === end) {
+      // Clearing a line and typing its replacement can arrive as two edits.
+      // Accept only immediate typing or undo at the same empty line.
+      if (!tr.isUserEvent("input.type") && !tr.isUserEvent("undo"))
+        return detached;
+      from = tr.changes.mapPos(start, -1);
+      to = tr.changes.mapPos(end, 1);
+      if (after.slice(from, to).includes("\n")) return detached;
+    } else if (block) {
+      from = block.dest + start - block.from;
+      to = from + end - start;
+    } else if (tr.changes.touchesRange(start, end)) {
+      const line = tr.startState.doc.lineAt(start);
+      // A replacement may include more than the quote. Follow the inserted
+      // text, but never assign a deleted paragraph to a neighbouring one.
+      let removed = false;
+      tr.changes.iterChangedRanges((a, b, c, d) => {
+        if (a === b) {
+          if (
+            edited &&
+            a === end &&
+            tr.isUserEvent("input.type") &&
+            !after.slice(c, d).includes("\n")
+          )
+            to = d;
+          return;
+        }
+        if (b <= start || a >= end) return;
+        if (a <= line.from && b >= line.to && (a < line.from || b > line.to))
+          removed = true;
+        if (a <= start) from = c;
+        if (b >= end) to = d;
+      });
+      if (removed) return detached;
+      // Deleting only the quoted words still leaves a paragraph to review.
+      if (!after.slice(from, to).trim()) {
+        from = tr.changes.mapPos(line.from, 1);
+        to = tr.changes.mapPos(line.to, -1);
+        if (from === to && !tr.newDoc.lineAt(from).length)
+          return { ...detached, edited: { from, to, revision } };
+      }
+    }
+    if (from >= to || !after.slice(from, to).trim()) return detached;
+    if (to - from === source.text.length && after.startsWith(source.text, from))
+      return { ...original, anchor: { at: from, revision } };
+    return { ...detached, edited: { from, to, revision } };
+  }
   if (study.chat)
     next.chat = study.chat.map((turn) => {
       if (turn.feedbackLines)
-        return { ...turn, feedbackLines: turn.feedbackLines.map(track) };
+        return {
+          ...turn,
+          feedbackLines: turn.feedbackLines.map(trackFeedback),
+        };
       if (turn.feedbackLinks?.length)
         return {
           ...turn,
           feedbackLinks: turn.feedbackLinks.map((link) => ({
             ...link,
-            source: track(link.source),
+            source: trackFeedback(link.source),
           })),
         };
       return quoted(turn);

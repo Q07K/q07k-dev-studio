@@ -1,6 +1,6 @@
 [package]
 name = "tech-studio"
-version = "0.12.18"
+version = "0.12.24"
 description = "Q07K.dev Studio"
 edition = "2021"
 

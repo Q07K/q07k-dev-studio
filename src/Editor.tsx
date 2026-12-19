@@ -1,6 +1,6 @@
 import { FlowIndex, PassagePins } from "./QuestionFlow";
 import { trackPassages, undoBlockMoves } from "./passageTracking";
-import { feedbackParts, feedbackPins } from "./feedback";
+import { groupFeedbackPins } from "./feedback";
 import { createPortal } from "react-dom";
 import {
   PanelDivider,
@@ -47,8 +47,6 @@ import {
   PassageMemoIcon,
   LearningFlowIcon,
   FileClock,
-  ArrowRight,
-  X,
   Check,
 } from "./icons";
 import { undo, redo } from "@codemirror/commands";
@@ -61,7 +59,6 @@ import {
   citationPosition,
   questionFlow,
   switchThread,
-  threadTurns,
   mainThread,
   type Citation,
   type ChatTurn,
@@ -168,16 +165,14 @@ export function Editor({
     if (folded) setFolded(false);
     else fold();
   }
-  const [returnTo, setReturnTo] = useState<{ id: string; part: number }>();
-  const feedbackTurn = threadTurns(study).findLast(
-    (t) => t.feedbackVersion && t.answer,
-  );
+  const [highlightedFeedback, setHighlightedFeedback] = useState<{
+    id: string;
+    part: number;
+  }>();
   const pins = useMemo(
-    () => feedbackPins(feedbackTurn, draft.body),
-    [feedbackTurn, draft.body],
+    () => groupFeedbackPins(draft.body, study.chat),
+    [draft.body, study.chat],
   );
-  const origin =
-    returnTo && threadTurns(study).find((t) => t.id === returnTo.id);
   const sourceLink = useCallback(
     (url: string) => {
       setSource({ url, key: crypto.randomUUID() });
@@ -191,7 +186,7 @@ export function Editor({
   }
   const [selectedGroup, selectGroup] = useState<string>();
   function openTurn(turn: ChatTurn, part?: number) {
-    setReturnTo(undefined);
+    setHighlightedFeedback(undefined);
     saveStudy(switchThread(study, turn.thread ?? mainThread));
     openPanel("chat");
     setTarget({ id: turn.id, key: crypto.randomUUID(), part });
@@ -301,15 +296,18 @@ export function Editor({
       }).range(at, at + q.source.text.length),
     ];
   });
-  for (const pin of pins) {
-    marks.push(
-      Decoration.mark({
-        class:
-          origin?.id === feedbackTurn?.id && returnTo?.part === pin.part
-            ? "feedbackMark current"
-            : "feedbackMark",
-      }).range(pin.at, pin.at + pin.text.length),
-    );
+  for (const group of pins) {
+    for (const { at, text, turn, part } of group.choices) {
+      const current =
+        selectedGroup === group.key ||
+        (highlightedFeedback?.id === turn.id &&
+          highlightedFeedback.part === part);
+      marks.push(
+        Decoration.mark({
+          class: current ? "feedbackMark current" : "feedbackMark",
+        }).range(at, at + text.length),
+      );
+    }
   }
   for (const group of groups) {
     if (group.at < 0) continue;
@@ -572,26 +570,6 @@ export function Editor({
                   </small>
                 )}
 
-                {origin?.answer && returnTo && (
-                  <div className="feedbackReturn">
-                    <button onClick={() => openTurn(origin, returnTo.part)}>
-                      <ArrowRight /> 피드백으로 돌아가기
-                      <span>
-                        {
-                          feedbackParts(origin.answer).parts[returnTo.part]
-                            ?.title
-                        }
-                      </span>
-                    </button>
-                    <Button
-                      size="icon"
-                      aria-label="피드백 복귀 표시 닫기"
-                      onClick={() => setReturnTo(undefined)}
-                    >
-                      <X />
-                    </Button>
-                  </div>
-                )}
                 <input
                   className="titleField"
                   placeholder="노트 제목"
@@ -604,9 +582,6 @@ export function Editor({
                     <PassagePins
                       {...flowProps}
                       feedback={pins}
-                      onFeedback={(part) =>
-                        feedbackTurn && openTurn(feedbackTurn, part)
-                      }
                       cm={cm}
                       selected={selectedGroup}
                       select={selectGroup}
@@ -839,11 +814,9 @@ export function Editor({
               draft={draft}
               feedback={feedback}
               targetPart={target?.part}
-              jumpFeedback={(turn, part, quote) => {
-                const at = locate(draft.body, quote);
-                if (at < 0) return;
-                setReturnTo({ id: turn.id, part });
-                reveal({ at, text: quote.text });
+              jumpFeedback={(turn, part, target) => {
+                setHighlightedFeedback({ id: turn.id, part });
+                reveal(target);
               }}
               target={target?.id}
               openVersion={(n) => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowUp,
@@ -38,7 +38,8 @@ import {
 } from "./study";
 import { Markdown } from "./Markdown";
 import { FeedbackReview } from "./FeedbackReview";
-import type { ChatTurn, Passage } from "./study";
+import type { ChatTurn } from "./study";
+import { draftFeedbackRemaining, type FeedbackTarget } from "./feedback";
 import { CodexLimits } from "./CodexLimits";
 import { AdvisorActivity } from "./AdvisorActivity";
 import {
@@ -236,7 +237,7 @@ export function Chat({
 }: {
   draft: Draft;
   feedback: (question: string) => void;
-  jumpFeedback: (turn: ChatTurn, part: number, quote: Passage) => void;
+  jumpFeedback: (turn: ChatTurn, part: number, target: FeedbackTarget) => void;
   targetPart?: number;
   openVersion: (number: number) => void;
   target?: string;
@@ -257,6 +258,10 @@ export function Chat({
   const message = study.message ?? "";
   const question = quotedMessage(study.quote, message);
   const turns = threadTurns(study);
+  const draftRemaining = useMemo(
+    () => draftFeedbackRemaining(study.chat),
+    [study.chat],
+  );
   const last = turns.at(-1);
   const review = turns[0]?.reviewVersion ? turns[0] : undefined;
   const returnTo = review?.citations?.[0] && citationLink(review.citations[0]);
@@ -394,7 +399,16 @@ export function Chat({
   }
   return (
     <aside className="studySide chat" aria-label="AI 대화">
-      <PanelHeader tool="chat">
+      <PanelHeader
+        tool="chat"
+        status={
+          draftRemaining !== undefined && (
+            <span className="feedbackTotal" role="status">
+              원고 전체 · 미확인 피드백 <b>{draftRemaining}개</b>
+            </span>
+          )
+        }
+      >
         <NoteMenu label="대화 기록" icon side="right" trigger={<History />}>
           {parent && (
             <Button

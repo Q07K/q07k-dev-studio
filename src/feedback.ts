@@ -1,4 +1,5 @@
 import {
+  bodyRevision,
   locate,
   passage,
   type ChatTurn,
@@ -6,14 +7,49 @@ import {
   type Passage,
 } from "./study.ts";
 
-export type FeedbackLink = { part: number; source: Passage };
-export type FeedbackPin = {
-  key: string;
-  at: number;
-  text: string;
+// The reviewed quote stays immutable. Only feedback can follow a rewrite.
+export type FeedbackQuote = Passage & {
+  edited?: { from: number; to: number; revision: string };
+};
+export type FeedbackLink = { part: number; source: FeedbackQuote };
+export type FeedbackTarget = { at: number; text: string };
+export type FeedbackPin = FeedbackTarget & {
+  turn: ChatTurn;
   part: number;
   label: string;
+  preview: string;
 };
+export type FeedbackPinGroup = FeedbackTarget & {
+  key: string;
+  choices: FeedbackPin[];
+};
+
+export function feedbackRange(body: string, quote: FeedbackQuote) {
+  if (!quote.edited) {
+    const from = locate(body, quote);
+    return from < 0 ? undefined : { from, to: from + quote.text.length };
+  }
+  const { from, to, revision } = quote.edited;
+  if (
+    revision !== bodyRevision(body) ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    from > to ||
+    to > body.length
+  )
+    return;
+  return { from, to };
+}
+
+export function feedbackTarget(
+  body: string,
+  quote: FeedbackQuote,
+): FeedbackTarget | undefined {
+  const range = feedbackRange(body, quote);
+  if (!range || range.from === range.to) return;
+  return { at: range.from, text: body.slice(range.from, range.to) };
+}
 
 // Keep the assistant's original Markdown intact for history and follow-up questions.
 export function feedbackParts(answer: string) {
@@ -44,6 +80,26 @@ export function feedbackParts(answer: string) {
     parts.findIndex((p) => /^(?:가장\s*)?먼저|^우선\s*수정/.test(p.title)),
   );
   return { intro: intro.trim(), parts, first };
+}
+
+export function feedbackProgress(answer: string, checked: number[] = []) {
+  const review = feedbackParts(answer);
+  const order = review.parts.map((_, i) => i);
+  if (review.first) order.unshift(...order.splice(review.first, 1));
+  const remaining = order.filter((i) => !checked.includes(i));
+  return { ...review, order, remaining, checked };
+}
+
+// Count review items, including those with no live quote or multiple pins.
+// A draft with no replies yet is distinct from a fully checked draft.
+export function draftFeedbackRemaining(turns: ChatTurn[] = []) {
+  let count: number | undefined;
+  for (const turn of turns) {
+    if (!turn.feedbackVersion || !turn.answer) continue;
+    const { remaining } = feedbackProgress(turn.answer, turn.feedbackDone);
+    count = (count ?? 0) + remaining.length;
+  }
+  return count;
 }
 
 // Track lines while an answer is streaming, including edits in other open threads.
@@ -90,13 +146,14 @@ export function linkFeedback(
       const lineStart = original.lastIndexOf("\n", at - 1) + 1;
       if (seen.has(lineStart)) continue;
       seen.add(lineStart);
-      const source = passage(original, at, at + text.length);
+      const source: FeedbackQuote = passage(original, at, at + text.length);
       if (turn.feedbackLines) {
         const row = turn.feedbackLines.find((l) => l.start === lineStart);
         source.anchor =
           row?.anchor && at + text.length <= row.start + row.text.length
             ? { ...row.anchor, at: row.anchor.at + at - row.start }
             : null;
+        if (row?.edited) source.edited = row.edited;
       }
       links.push({ part, source });
     }
@@ -110,17 +167,46 @@ export function feedbackPins(
 ): FeedbackPin[] {
   if (!turn?.answer || !turn.feedbackLinks?.length) return [];
   const { parts } = feedbackParts(turn.answer);
-  return turn.feedbackLinks.flatMap(({ part, source }, i) => {
-    const at = locate(body, source);
-    if (at < 0 || !parts[part] || turn.feedbackDone?.includes(part)) return [];
+  return turn.feedbackLinks.flatMap(({ part, source }) => {
+    const target = feedbackTarget(body, source);
+    if (!target || !parts[part] || turn.feedbackDone?.includes(part)) return [];
     return [
       {
-        key: "feedback/" + turn.id + "/" + i,
-        at,
-        text: source.text,
+        turn,
+        ...target,
         part,
         label: parts[part].title,
+        preview: parts[part].body.replace(/^>.*$/gm, "").trim(),
       },
     ];
   });
+}
+
+// One gutter button per logical line. Each choice retains its exact quote,
+// even when one review includes a heading number and another omits it.
+export function groupFeedbackPins(body: string, turns: ChatTurn[] = []) {
+  const groups = new Map<number, FeedbackPinGroup>();
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const turn = turns[i];
+    if (!turn.feedbackVersion) continue;
+    for (const pin of feedbackPins(turn, body)) {
+      const { at, text } = pin;
+      const line = body.lastIndexOf("\n", at - 1) + 1;
+      const group = groups.get(line);
+      if (!group) {
+        groups.set(line, { key: `feedback/${line}`, at, text, choices: [pin] });
+        continue;
+      }
+      const end = Math.max(group.at + group.text.length, at + text.length);
+      group.at = Math.min(group.at, at);
+      group.text = body.slice(group.at, end);
+      if (
+        !group.choices.some(
+          (item) => item.turn.id === turn.id && item.part === pin.part,
+        )
+      )
+        group.choices.push(pin);
+    }
+  }
+  return [...groups.values()].sort((a, b) => a.at - b.at);
 }

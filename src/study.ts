@@ -34,7 +34,7 @@ export type ChatTurn = {
   timing?: import("./advisor").AdvisorTiming;
   reviewVersion?: number;
   feedbackVersion?: number;
-  feedbackLines?: Passage[];
+  feedbackLines?: import("./feedback").FeedbackQuote[];
   feedbackLinks?: import("./feedback").FeedbackLink[];
   feedbackDone?: number[];
   revisit?: boolean;

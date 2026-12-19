@@ -178,10 +178,12 @@ export function ToolView({
 export function PanelHeader({
   tool,
   privacy,
+  status,
   children,
 }: {
   tool: WritingTool;
   privacy?: string;
+  status?: ReactNode;
   children?: ReactNode;
 }) {
   const { select } = useContext(WritingControls)!;
@@ -216,6 +218,7 @@ export function PanelHeader({
         )}
       </NoteMenu>
       {privacy && <Hint lock text={privacy} />}
+      {status}
       {children && <div className="panelActions">{children}</div>}
     </header>
   );

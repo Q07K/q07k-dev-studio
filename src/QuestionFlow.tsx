@@ -9,7 +9,6 @@ import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
   ChevronRight,
-  MessageSquareText,
   Pencil,
   ReturnToAnswerIcon,
   Trash2,
@@ -23,7 +22,7 @@ import {
   type Study,
 } from "./study";
 import { Button } from "./ui";
-import type { FeedbackPin } from "./feedback";
+import type { FeedbackPinGroup } from "./feedback";
 import { noteViewport } from "./editorViewport";
 import "./questionFlow.css";
 
@@ -32,7 +31,7 @@ type Actions = {
   branchReasons: Map<string, string>;
   study: Study;
   save: (patch: Partial<Study>) => void;
-  openTurn: (turn: ChatTurn) => void;
+  openTurn: (turn: ChatTurn, part?: number) => void;
   reveal: (group: FlowGroup) => void;
 };
 
@@ -230,20 +229,22 @@ export function PassagePins({
   selected,
   select,
   feedback,
-  onFeedback,
   ...actions
 }: Actions & {
   cm: RefObject<ReactCodeMirrorRef | null>;
   selected?: string;
   select: (key?: string) => void;
-  feedback: FeedbackPin[];
-  onFeedback: (part: number) => void;
+  feedback: FeedbackPinGroup[];
 }) {
   const [pins, setPins] = useState<Pin[]>([]);
   const layer = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const groups = actions.groups;
-  const group = groups.find((g) => g.key === selected);
+  const group =
+    feedback.find((g) => g.key === selected && g.choices.length > 1) ??
+    groups.find((g) => g.key === selected);
+  const isFeedback = group && "choices" in group;
+  const heading = isFeedback ? "피드백 선택" : "이어갈 대화 선택";
   const pin = pins.find((p) => p.key === selected);
   // Measure visible endpoints only. The badges never become editable document content.
   useLayoutEffect(() => {
@@ -268,7 +269,7 @@ export function PassagePins({
         getComputedStyle(root).visibility !== "hidden"
       ) {
         for (const g of [...groups, ...feedback]) {
-          const comment = "part" in g;
+          const comment = "choices" in g;
           const end = comment ? g.at : g.at + g.text.length;
           if (
             g.at < 0 ||
@@ -398,20 +399,31 @@ export function PassagePins({
     <div ref={layer} className="passagePins">
       {pins.map((p) => {
         const item = feedback.find((f) => f.key === p.key);
-        if (item)
+        if (item) {
+          const count = item.choices.length;
+          const single = count === 1 ? item.choices[0] : undefined;
+          const label = single
+            ? "피드백 열기 · " + single.label
+            : `미확인 피드백 ${count}개 · 피드백 선택`;
           return (
             <button
               key={p.key}
               className="passagePin feedbackPin"
               style={{ left: p.left, top: p.top }}
-              title={item.label}
-              aria-label={"피드백 열기 · " + item.label}
+              title={label}
+              aria-label={single ? label : label + " · " + item.text}
+              aria-expanded={single ? undefined : p.key === selected}
+              aria-haspopup={single ? undefined : "dialog"}
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => onFeedback(item.part)}
+              onClick={() => {
+                if (single) actions.openTurn(single.turn, single.part);
+                else select(p.key === selected ? undefined : p.key);
+              }}
             >
-              <MessageSquareText />
+              {count}
             </button>
           );
+        }
         const g = groups.find((g) => g.key === p.key);
         if (!g) return null;
         const choices = passageConversations(g);
@@ -446,37 +458,52 @@ export function PassagePins({
             key={group.key}
             ref={box}
             role="dialog"
-            aria-label="이어갈 대화 선택"
+            aria-label={heading}
           >
             <Button
               className="closeFlow"
               size="icon"
-              aria-label="질문 목록 닫기"
+              aria-label={isFeedback ? "피드백 목록 닫기" : "질문 목록 닫기"}
               onClick={() => select(undefined)}
             >
               <X />
             </Button>
-            <strong>이어갈 대화 선택</strong>
+            <strong>{heading}</strong>
             <div className="flowSource">
               <span>{group.text}</span>
             </div>
-            {passageConversations(group).map(({ turn, prompt }) => {
-              const preview =
-                turn.reason ||
-                actions.branchReasons.get(turn.id) ||
-                turn.answer;
-              return (
-                <button
-                  key={turn.id}
-                  className="resumeChoice"
-                  onClick={() => actions.openTurn(turn)}
-                >
-                  <span>{prompt}</span>
-                  <ArrowUpRight />
-                  {preview && <small>{preview}</small>}
-                </button>
-              );
-            })}
+            {isFeedback
+              ? group.choices.map(({ turn, part, label, preview }, index) => (
+                  <button
+                    className="resumeChoice"
+                    key={turn.id + "/" + part}
+                    autoFocus={index === 0}
+                    onClick={() => actions.openTurn(turn, part)}
+                  >
+                    <span>{label}</span>
+                    <ArrowUpRight />
+                    <small>
+                      v{turn.feedbackVersion} 원문{preview && " · " + preview}
+                    </small>
+                  </button>
+                ))
+              : passageConversations(group).map(({ turn, prompt }) => {
+                  const preview =
+                    turn.reason ||
+                    actions.branchReasons.get(turn.id) ||
+                    turn.answer;
+                  return (
+                    <button
+                      key={turn.id}
+                      className="resumeChoice"
+                      onClick={() => actions.openTurn(turn)}
+                    >
+                      <span>{prompt}</span>
+                      <ArrowUpRight />
+                      {preview && <small>{preview}</small>}
+                    </button>
+                  );
+                })}
           </div>,
           document.body,
         )}

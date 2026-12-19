@@ -1,13 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpLeft, Check, Circle, CircleCheck, ChevronRight } from "./icons";
 import {
-  ArrowUpLeft,
-  Check,
-  Circle,
-  CircleCheck,
-  ChevronRight,
-} from "./icons";
-import { feedbackParts } from "./feedback";
-import { locate, type ChatTurn, type Passage } from "./study";
+  feedbackProgress,
+  feedbackTarget,
+  type FeedbackTarget,
+} from "./feedback";
+import type { ChatTurn } from "./study";
 import { Markdown } from "./Markdown";
 import { Button } from "./ui";
 import "./feedback.css";
@@ -27,21 +25,15 @@ export function FeedbackReview({
   body: string;
   initial?: number;
   source: (url: string) => void;
-  jump: (part: number, quote: Passage) => void;
+  jump: (part: number, target: FeedbackTarget) => void;
   done: (parts: number[]) => void;
   version: () => void;
 }) {
-  const { intro, parts, first } = useMemo(
-    () => feedbackParts(turn.answer!),
-    [turn.answer],
+  const { intro, parts, first, checked, order, remaining } = useMemo(
+    () => feedbackProgress(turn.answer!, turn.feedbackDone),
+    [turn.answer, turn.feedbackDone],
   );
-  const checked = turn.feedbackDone ?? [];
-  const order = parts
-    .map((_, i) => i)
-    .sort((a, b) => Number(b === first) - Number(a === first));
-  const [active, setActive] = useState(
-    initial ?? order.find((i) => !checked.includes(i)) ?? first,
-  );
+  const [active, setActive] = useState(initial ?? remaining[0] ?? first);
   const [all, setAll] = useState(false);
   const [visiting, setVisiting] = useState(initial !== undefined);
   const current = useRef<HTMLElement>(null);
@@ -54,7 +46,6 @@ export function FeedbackReview({
     });
     return () => cancelAnimationFrame(frame);
   }, [active, visiting, all]);
-  const remaining = order.filter((i) => !checked.includes(i));
   function choose(part: number) {
     setVisiting(true);
     setAll(false);
@@ -63,18 +54,14 @@ export function FeedbackReview({
   return (
     <div className="feedbackReview">
       {intro && <Markdown body={intro} source={source} />}
-      {parts.length > 1 && (
-        <div className="feedbackSummary">
-          <strong>
-            {remaining.length
-              ? "남은 피드백 " + remaining.length + "개"
-              : "모두 확인했어요"}
-          </strong>
+      <div className="feedbackSummary">
+        <strong>이 답변 · 남은 피드백 {remaining.length}개</strong>
+        {parts.length > 1 && (
           <Button size="sm" aria-pressed={all} onClick={() => setAll(!all)}>
             {all ? "항목별 보기" : "전체 보기"}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {!all && parts.length > 1 && (
         <nav aria-label="피드백 항목">
           {order.map((i) => (
@@ -108,43 +95,51 @@ export function FeedbackReview({
             ref={i === active ? current : undefined}
           >
             <h3>{parts[i].title}</h3>
-            {links.map(({ source: quote }, index) =>
-              locate(body, quote) >= 0 ? (
-                <button
-                  className="feedbackJump"
-                  key={index}
-                  onClick={() => jump(i, quote)}
-                  title={quote.text}
-                >
-                  <ArrowUpLeft />
-                  <span>{quote.text}</span>
-                  <b>원고로</b>
-                </button>
-              ) : (
-                <details key={index}>
-                  <summary className="feedbackJump stale" title={quote.text}>
-                    <span>{quote.text}</span>
-                    <b>변경됨 · v{turn.feedbackVersion} 보기</b>
-                  </summary>
-                  <div className="feedbackExcerpt">
-                    {original?.slice(
-                      Math.max(0, quote.start - 90),
-                      quote.start,
-                    )}
-                    <mark>{quote.text}</mark>
-                    {original?.slice(
-                      quote.start + quote.text.length,
-                      quote.start + quote.text.length + 90,
-                    )}
-                    <div>
-                      <Button size="sm" onClick={version}>
-                        버전 전체 보기
-                      </Button>
-                    </div>
-                  </div>
-                </details>
-              ),
-            )}
+            {links.map(({ source: quote }, index) => {
+              const target = feedbackTarget(body, quote);
+              return (
+                <Fragment key={index}>
+                  {target && (
+                    <button
+                      className="feedbackJump"
+                      onClick={() => jump(i, target)}
+                      title={target.text}
+                    >
+                      <ArrowUpLeft />
+                      <span>{target.text}</span>
+                      <b>{quote.edited ? "수정한 구절로" : "원고로"}</b>
+                    </button>
+                  )}
+                  {(!target || quote.edited) && (
+                    <details>
+                      <summary
+                        className="feedbackJump stale"
+                        title={quote.text}
+                      >
+                        <span>{quote.text}</span>
+                        <b>변경됨 · v{turn.feedbackVersion} 보기</b>
+                      </summary>
+                      <div className="feedbackExcerpt">
+                        {original?.slice(
+                          Math.max(0, quote.start - 90),
+                          quote.start,
+                        )}
+                        <mark>{quote.text}</mark>
+                        {original?.slice(
+                          quote.start + quote.text.length,
+                          quote.start + quote.text.length + 90,
+                        )}
+                        <div>
+                          <Button size="sm" onClick={version}>
+                            버전 전체 보기
+                          </Button>
+                        </div>
+                      </div>
+                    </details>
+                  )}
+                </Fragment>
+              );
+            })}
             <Markdown
               body={parts[i].body.replace(/^> *([^\n]+)$/gm, (line, text) =>
                 links.some((l) => l.source.text === text.trim()) ? "" : line,
