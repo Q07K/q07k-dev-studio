@@ -82,9 +82,21 @@ export function renderMarkdown(state: EditorState) {
   const { doc } = state;
   const drawing: Range<Decoration>[] = [],
     hidden: Range<Decoration>[] = [],
+    multiline: Range<Decoration>[] = [],
     cells: Range<Decoration>[] = [];
   function replace(from: number, to: number, widget?: WidgetType) {
-    if (from < to) hidden.push(Decoration.replace({ widget }).range(from, to));
+    if (from >= to) return;
+    const ranges = to > doc.lineAt(from).to ? multiline : hidden;
+    ranges.push(Decoration.replace({ widget }).range(from, to));
+  }
+  // Compute block boundaries from the document, not the virtualized viewport.
+  const gaps = new Map<number, { before?: string; after?: string }>();
+  function spacing(n: number, before?: string, after?: string) {
+    gaps.set(n, { before, after });
+  }
+  function heading(n: number, level: string) {
+    spacing(n, "h" + level + "-before", "h" + level + "-after");
+    line(doc.line(n).from, "mdHeading mdH" + level);
   }
   function line(at: number, cls: string, attributes?: Record<string, string>) {
     drawing.push(
@@ -100,6 +112,7 @@ export function renderMarkdown(state: EditorState) {
     if (to > from)
       drawing.push(Decoration.mark({ class: cls, attributes }).range(from, to));
   }
+  const quoteLines = new Set<number>();
   const ordered = new Map<number, number>();
   const bullets = ["•", "◦", "▪"];
   // Use one column per level across adjacent lists, even when the marker
@@ -110,10 +123,14 @@ export function renderMarkdown(state: EditorState) {
   function flushList() {
     let start = 0;
     const offsets = widths.map((width) => (start += width));
-    for (const { at, depth, numbered } of items)
+    for (const [i, { at, depth, numbered }] of items.entries()) {
+      const n = doc.lineAt(at).number;
+      if (i && doc.lineAt(items[i - 1].at).number === n - 1 && !gaps.has(n))
+        spacing(n, "list-gap");
       line(at, numbered ? "mdList mdOrdered" : "mdList", {
         style: `--marker-width: ${widths[depth].toFixed(2)}em; --list-start: ${offsets[depth].toFixed(2)}em`,
       });
+    }
     items.length = widths.length = 0;
   }
   const editing = editingUrl(state);
@@ -122,7 +139,7 @@ export function renderMarkdown(state: EditorState) {
       const { name, from, to } = ref;
       const row = doc.lineAt(from);
       if (/^ATXHeading[1-4]$/.test(name)) {
-        line(from, "mdHeading mdH" + name.at(-1));
+        heading(row.number, name.at(-1)!);
         const [open, close] = ref.node.getChildren("HeaderMark");
         if (open)
           replace(
@@ -131,7 +148,7 @@ export function renderMarkdown(state: EditorState) {
           );
         if (close) replace(close.from, close.to);
       } else if (name.startsWith("SetextHeading")) {
-        line(from, "mdHeading mdH" + name.at(-1));
+        heading(row.number, name.at(-1)!);
         const marker = ref.node.getChild("HeaderMark");
         if (marker) {
           line(marker.from, "mdSeparator");
@@ -173,7 +190,7 @@ export function renderMarkdown(state: EditorState) {
           for (const ch of label.slice(0, -1)) {
             width += /[il]/.test(ch) ? 0.3 : /[mw]/.test(ch) ? 0.94 : 0.64;
           }
-        widths[depth] = Math.max(widths[depth] ?? 1.65, width);
+        widths[depth] = Math.max(widths[depth] ?? 1.25, width);
         const start = doc.sliceString(row.from, bullet.from).trim()
           ? bullet.from
           : row.from;
@@ -186,7 +203,7 @@ export function renderMarkdown(state: EditorState) {
       } else if (name === "QuoteMark") {
         // The parser consumes continuation markers before custom block rules.
         if (!/[ \t]/.test(doc.sliceString(to, to + 1))) return;
-        line(from, "mdQuote");
+        quoteLines.add(row.number);
         replace(from, to + Number(doc.sliceString(to, to + 1) === " "));
       } else if (inline[name]) {
         const open = ref.node.firstChild,
@@ -198,6 +215,12 @@ export function renderMarkdown(state: EditorState) {
         if (name === "InlineCode") return false;
       } else if (name === "FencedCode" || name === "CodeBlock") {
         const last = doc.lineAt(to).number;
+        spacing(
+          row.number,
+          "space-3",
+          last === row.number ? "space-3" : undefined,
+        );
+        if (last !== row.number) spacing(last, undefined, "space-3");
         for (let i = row.number; i <= last; i++) {
           const current = doc.line(i);
           line(
@@ -273,9 +296,39 @@ export function renderMarkdown(state: EditorState) {
     },
   });
   flushList();
+  // A quote can span multiple lines, including lines outside the viewport.
+  for (const n of quoteLines) {
+    let cls = "mdQuote";
+    if (!quoteLines.has(n - 1)) cls += " mdQuoteFirst";
+    if (!quoteLines.has(n + 1)) cls += " mdQuoteLast";
+    spacing(
+      n,
+      !quoteLines.has(n - 1) ? "quote-gap" : undefined,
+      !quoteLines.has(n + 1) ? "quote-gap" : undefined,
+    );
+    line(doc.line(n).from, cls);
+  }
+  // Do not stack adjacent margins or add space on either side of an empty line.
+  // Padding is measured by CodeMirror and by the block handle positioning code.
+  for (const [n, { before, after }] of gaps) {
+    const prev = gaps.get(n - 1)?.after;
+    const next = gaps.get(n + 1)?.before;
+    const attrs: string[] = [];
+    if (before && n > 1 && doc.line(n - 1).text.trim()) {
+      const top = prev
+        ? `max(var(--${prev}),var(--${before}))`
+        : `var(--${before})`;
+      attrs.push("--block-before:" + top);
+    }
+    if (after && !next && n < doc.lines && doc.line(n + 1).text.trim())
+      attrs.push(`--block-after:var(--${after})`);
+    if (attrs.length)
+      line(doc.line(n).from, "mdSpaced", { style: attrs.join(";") });
+  }
   return {
     drawing: Decoration.set(drawing, true),
     hidden: Decoration.set(hidden, true),
+    multiline: Decoration.set(multiline, true),
     cells: Decoration.set(cells, true),
   };
 }
@@ -292,8 +345,12 @@ const rendering = StateField.define({
   provide: (field) => [
     EditorView.outerDecorations.from(field, (v) => v.cells),
     EditorView.decorations.from(field, (v) => v.drawing),
-    EditorView.decorations.from(field, (v) => v.hidden),
+    // Static replacements make CodeMirror 6.44.2 estimate decorated lines
+    // at body height on first layout. Only line breaks require static ranges.
+    EditorView.decorations.of((view) => view.state.field(field).hidden),
+    EditorView.decorations.from(field, (v) => v.multiline),
     EditorView.atomicRanges.of((view) => view.state.field(field).hidden),
+    EditorView.atomicRanges.of((view) => view.state.field(field).multiline),
   ],
 });
 

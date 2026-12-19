@@ -10,7 +10,7 @@ import {
   Server,
   Github,
   SquareTerminal,
-} from "lucide-react";
+} from "./icons";
 import type { Library } from "./model";
 import { Button, Head, Hint, StudioBrand } from "./ui";
 import { ConnectionPanel } from "./Connections";

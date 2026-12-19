@@ -1,5 +1,5 @@
 import { GFM, parser, type MarkdownConfig } from "@lezer/markdown";
-import type { Text } from "@codemirror/state";
+import { StateEffect, type Text } from "@codemirror/state";
 
 // Keep rendering, Enter/Backspace and block handles on the same boundaries.
 export const blockMarkers: MarkdownConfig = {
@@ -39,6 +39,10 @@ export const blockMarkers: MarkdownConfig = {
 
 const markdown = parser.configure([GFM, blockMarkers]);
 export type Block = { from: number; to: number; kind: string };
+// A reorder replaces the entire span in CodeMirror. Preserve which block
+// went where, including when two blocks have identical contents.
+export const movedBlocks =
+  StateEffect.define<{ from: number; to: number; dest: number }[]>();
 
 // Logical lines are independent. Keep structural Markdown together, including
 // nested children and blank lines inside fenced code.
@@ -104,6 +108,7 @@ export function moveBlock(
   }
   let insert = "",
     anchor = segment[0].from;
+  const moves = [];
   if (first && segment[0].from === blocks[first - 1].to + 1)
     insert = separate(blocks[first - 1], order[0], "\n").slice(1);
   for (const [i, block] of order.entries()) {
@@ -113,6 +118,11 @@ export function moveBlock(
         block,
         doc.sliceString(segment[i - 1].to, segment[i].from),
       );
+    moves.push({
+      from: block.from,
+      to: block.to,
+      dest: segment[0].from + insert.length,
+    });
     if (block === blocks[source])
       anchor +=
         insert.length +
@@ -123,6 +133,7 @@ export function moveBlock(
     insert += separate(order.at(-1), blocks[last + 1], "\n").slice(1);
   return {
     changes: { from: segment[0].from, to: segment.at(-1)!.to, insert },
+    effects: movedBlocks.of(moves),
     selection: { anchor },
   };
 }

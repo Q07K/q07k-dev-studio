@@ -6,7 +6,15 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, ChevronRight, Pencil, Trash2, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  MessageSquareText,
+  Pencil,
+  ReturnToAnswerIcon,
+  Trash2,
+  X,
+} from "./icons";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import {
   passageConversations,
@@ -15,6 +23,8 @@ import {
   type Study,
 } from "./study";
 import { Button } from "./ui";
+import type { FeedbackPin } from "./feedback";
+import { noteViewport } from "./editorViewport";
 import "./questionFlow.css";
 
 type Actions = {
@@ -141,7 +151,7 @@ function Group({ group, actions }: { group: FlowGroup; actions: Actions }) {
               <small>Advisor 답변</small>
               {group.text}
             </span>
-            <ChevronRight />
+            <ReturnToAnswerIcon />
           </button>
         ) : (
           <div className="flowSource">
@@ -219,11 +229,15 @@ export function PassagePins({
   cm,
   selected,
   select,
+  feedback,
+  onFeedback,
   ...actions
 }: Actions & {
   cm: RefObject<ReactCodeMirrorRef | null>;
   selected?: string;
   select: (key?: string) => void;
+  feedback: FeedbackPin[];
+  onFeedback: (part: number) => void;
 }) {
   const [pins, setPins] = useState<Pin[]>([]);
   const layer = useRef<HTMLDivElement>(null);
@@ -234,7 +248,7 @@ export function PassagePins({
   // Measure visible endpoints only. The badges never become editable document content.
   useLayoutEffect(() => {
     const root = layer.current;
-    if (!root || !groups.some((g) => g.at >= 0)) {
+    if (!root || (!feedback.length && !groups.some((g) => g.at >= 0))) {
       setPins([]);
       return;
     }
@@ -246,14 +260,16 @@ export function PassagePins({
         return;
       }
       const rect = root.getBoundingClientRect();
+      const bounds = noteViewport(root).getBoundingClientRect();
       const next: Pin[] = [];
       if (
         rect.width &&
         rect.height &&
         getComputedStyle(root).visibility !== "hidden"
       ) {
-        for (const g of groups) {
-          const end = g.at + g.text.length;
+        for (const g of [...groups, ...feedback]) {
+          const comment = "part" in g;
+          const end = comment ? g.at : g.at + g.text.length;
           if (
             g.at < 0 ||
             end > view.state.doc.length ||
@@ -261,14 +277,24 @@ export function PassagePins({
             end > view.viewport.to
           )
             continue;
-          const pos = view.coordsAtPos(end, -1);
-          if (!pos || pos.bottom < rect.top + 5 || pos.top >= rect.bottom)
+          const pos = view.coordsAtPos(end, comment ? 1 : -1);
+          if (!pos || pos.bottom < bounds.top + 5 || pos.top >= bounds.bottom)
             continue;
-          let left = Math.max(
-            0,
-            Math.min(rect.width - 25, pos.right - rect.left - 8),
-          );
-          const top = Math.max(0, pos.top - rect.top - 16);
+          let left = comment
+            ? rect.width - 25
+            : Math.max(0, Math.min(rect.width - 25, pos.right - rect.left - 8));
+          let top = Math.max(0, pos.top - rect.top + (comment ? 1 : -16));
+          if (comment) {
+            while (
+              next.some(
+                (p) =>
+                  Math.abs(p.top - top) < 19 && Math.abs(p.left - left) < 23,
+              )
+            )
+              top += 20;
+            next.push({ key: g.key, left, top });
+            continue;
+          }
           while (
             next.some(
               (p) => Math.abs(p.top - top) < 19 && Math.abs(p.left - left) < 23,
@@ -317,7 +343,7 @@ export function PassagePins({
       document.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
     };
-  }, [groups, cm]);
+  }, [groups, feedback, cm]);
   useLayoutEffect(() => {
     const el = box.current,
       rect = layer.current?.getBoundingClientRect();
@@ -371,6 +397,21 @@ export function PassagePins({
   return (
     <div ref={layer} className="passagePins">
       {pins.map((p) => {
+        const item = feedback.find((f) => f.key === p.key);
+        if (item)
+          return (
+            <button
+              key={p.key}
+              className="passagePin feedbackPin"
+              style={{ left: p.left, top: p.top }}
+              title={item.label}
+              aria-label={"피드백 열기 · " + item.label}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => onFeedback(item.part)}
+            >
+              <MessageSquareText />
+            </button>
+          );
         const g = groups.find((g) => g.key === p.key);
         if (!g) return null;
         const choices = passageConversations(g);

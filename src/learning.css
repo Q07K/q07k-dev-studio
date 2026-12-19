@@ -15,8 +15,10 @@
   margin-bottom: 22px;
 }
 .hubHeading h1 {
-  font-size: 26px;
-  letter-spacing: -0.05em;
+  font-size: var(--h1-size);
+  line-height: var(--h1-line);
+  letter-spacing: var(--heading-tracking);
+  font-weight: var(--h1-weight);
 }
 .hubHeading select {
   max-width: 52%;
@@ -36,27 +38,27 @@
 .continue,
 .homeGrowth,
 .growthCounts > div {
-  padding: 24px;
+  padding: var(--space-6);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
 }
 .continue {
-  background: linear-gradient(120deg, var(--tint), var(--soft));
-  border-color: transparent;
+  background: var(--panel);
   display: flex;
   flex-direction: column;
   align-items: start;
 }
 .continue h2 {
-  font-size: 23px;
-  line-height: 1.35;
-  margin: 14px 0 8px;
+  font-size: var(--h2-size);
+  line-height: var(--h2-line);
+  font-weight: var(--h2-weight);
+  margin: var(--space-4) 0 var(--space-2);
 }
 .continue p,
 .hubRow small {
-  font-size: 14px;
+  font-size: var(--ui-size);
   color: var(--sub);
-  line-height: 1.65;
+  line-height: var(--ui-line);
 }
 .continue h2,
 .continue p,
@@ -199,8 +201,7 @@
 .cmWrap {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   position: relative;
 }
 .streaming {
@@ -209,9 +210,6 @@
 .streaming::after {
   content: "▋";
   color: var(--accent);
-}
-.turn > button {
-  margin-top: 10px;
 }
 @container (max-width:670px) {
   .hubGrid,
@@ -282,11 +280,11 @@
   margin-right: 5px;
 }
 [data-kind="0"] {
-  background: #c65d32;
+  background: var(--accent);
 }
 [data-kind="1"] {
-  background: #428577;
+  background: var(--success);
 }
 [data-kind="2"] {
-  background: #8673bc;
+  background: light-dark(#8673bc, #c4b5ed);
 }

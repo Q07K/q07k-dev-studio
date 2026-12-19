@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-14
-related: [shared/requirements/study-to-draft.md, shared/design/studio-responsibilities.md, shared/ideas/study-dialogue.md, shared/ideas/learning-agents.md, shared/decisions/blog-studio-roles.md, shared/decisions/inquiry-history.md]
+related: [shared/decisions/note-versions.md, shared/requirements/study-to-draft.md, shared/design/studio-responsibilities.md, shared/ideas/study-dialogue.md, shared/ideas/learning-agents.md, shared/decisions/blog-studio-roles.md, shared/decisions/inquiry-history.md, shared/decisions/learning-workspace.md, shared/requirements/editor-tools.md]
 ---
 
 # 공부하며 직접 쓰는 노트가 블로그 초안이다
@@ -45,3 +45,5 @@ related: [shared/requirements/study-to-draft.md, shared/design/studio-responsibi
 - 작성 후 목차를 제안받는 흐름을 역할 설계와 Advisor 아이디어에 반영함
 - 목차를 바꿀 때에도 본문에 남길 판단의 근거와 Studio에 보존할 기록은 `shared/decisions/inquiry-history.md`에서 정함
 - 사고 흐름을 보여 주는 방법과 윤문의 세부 범위는 추가 논의 예정
+- 2026-12-15 v0.4에서 제목 후보 선택과 직접 입력, 태그와 썸네일 장면 검토를 구현함. `shared/requirements/editor-tools.md`
+- 저장 후에만 요청하는 검토와 버전 비교는 `shared/decisions/note-versions.md`에 기록함

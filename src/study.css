@@ -17,7 +17,7 @@
   min-height: 235px;
 }
 .exploring .titleField {
-  font-size: clamp(18px, 2.45cqw, 26px);
+  font-size: clamp(var(--h3-size), 2.45cqw, var(--h1-size));
   text-overflow: ellipsis;
 }
 .writingHome h1,
@@ -40,27 +40,226 @@
 .chat {
   min-width: 0;
 }
-.chat header {
-  color: var(--accent);
-}
 .chat .studyScroll {
   flex: 1;
   position: relative;
   overflow-wrap: anywhere;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-3) var(--space-2);
 }
 .bubble {
   white-space: pre-wrap;
-  padding: 9px 13px;
-  background: var(--soft);
-  border-radius: 14px 14px 3px 14px;
+  line-height: var(--ui-line);
+  padding: var(--space-2) var(--space-3);
+  background: var(--hover);
+  border-radius: var(--radius-panel);
   width: fit-content;
-  max-width: 94%;
-  margin: 0 0 12px auto;
+  max-width: 92%;
+  margin: 0 0 16px auto;
+}
+.promptPreview {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pastedText summary,
+.expandPrompt,
+.answerPending,
+.turnActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.pastedText summary,
+.expandPrompt {
+  font-weight: 550;
+  color: var(--accent);
+  min-height: 24px;
+}
+.pastedText summary::-webkit-details-marker {
+  display: none;
+}
+.pastedText summary svg:last-child {
+  margin-left: auto;
+}
+.pastedText[open] summary svg:last-child,
+.expandPrompt[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.pastedText > div {
+  margin-top: 6px;
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+  color: var(--sub);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.pastedText + div,
+.expandPrompt {
+  margin-top: 6px;
 }
 .chat .prose {
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
   overflow-x: auto;
+  padding-bottom: 0;
+}
+.chat .prose > :first-child {
+  margin-top: 0;
+}
+.chat .prose > :last-child {
+  margin-bottom: 0;
+}
+.chat .prose :where(p, ul, ol) {
+  margin-block: var(--paragraph-gap);
+}
+.chat .prose :is(h1, h2, h3, h4) {
+  font-size: var(--body-size);
+  line-height: var(--body-line);
+  margin-block: var(--space-3) var(--space-1);
+}
+.advisorActivity {
+  font-size: 13px;
+  color: var(--sub);
+  margin-bottom: var(--space-2);
+  line-height: 1.55;
+}
+.advisorActivity summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+  width: fit-content;
+  color: var(--accent);
+  font-weight: 550;
+}
+.advisorActivity summary span,
+.activityLabel span {
+  color: var(--sub);
+  font-weight: 400;
+}
+.advisorActivity summary:hover {
+  color: var(--ink);
+}
+.advisorActivity svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.advisorActivity[open] summary svg {
+  transform: rotate(180deg);
+}
+.advisorActivity ol {
+  display: grid;
+  gap: var(--space-3);
+  max-height: min(28vh, 224px);
+  overflow: auto;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  margin: 0;
+}
+.advisorActivity li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.advisorActivity li svg {
+  margin-top: 3px;
+}
+.activityLabel {
+  display: flex;
+  gap: var(--space-2);
+  font-weight: 550;
+  color: var(--ink);
+}
+.activityLabel span {
+  color: var(--accent);
+}
+.activityText {
+  white-space: pre-wrap;
+}
+.activityUrl {
+  font-size: 12px;
+}
+.streaming + .answerPending,
+.turnFooter {
+  margin-top: var(--space-2);
+}
+.answerPending .elapsed,
+.replyTiming {
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+  font-size: 13px;
+}
+.answerPending .elapsed {
+  margin-left: var(--space-1);
+}
+.turnFooter {
+  display: grid;
+}
+.turnFooter > * {
+  grid-area: 1 / 1;
+}
+.turnActions {
+  place-self: start;
+  z-index: 1;
+  gap: 2px;
+}
+.replyTiming summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
+  margin-left: auto;
+  min-height: 26px;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-small);
+}
+.replyTiming summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.replyTiming summary svg {
+  width: 14px;
+  height: 14px;
+}
+.replyTiming[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.timingInfo {
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--hover);
+  border-radius: var(--radius-control);
+}
+.replyTiming dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: var(--space-1);
+}
+.replyTiming dd {
+  text-align: right;
+}
+.replyTiming .subtotal,
+.replyTiming .activityNote {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 550;
+}
+.replyTiming .activityNote {
+  margin-block: var(--space-2) var(--space-1);
+}
+.turnActions button {
+  width: 26px;
+  height: 26px;
+  color: var(--quiet);
+}
+.turnActions button:hover {
+  color: var(--accent);
 }
 .sourceUrl {
   display: block;
@@ -70,41 +269,96 @@
 .chatFoot {
   padding: 10px;
 }
+.chat .jumpLatest {
+  align-self: center;
+  margin-top: var(--space-1);
+  border-radius: 50%;
+  color: var(--accent);
+}
+.chatStart {
+  padding: 24px 8px;
+  color: var(--sub);
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+}
+.chatStart > svg {
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.chatStart strong {
+  color: var(--ink);
+}
+.chatStart p {
+  margin: 6px 0 14px;
+}
+.feedbackSource {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.feedbackSource:hover {
+  text-decoration: underline;
+}
+.feedbackSource svg {
+  width: 14px;
+  height: 14px;
+}
 .chatFoot small {
   display: block;
   font-size: 11.5px;
   color: var(--quiet);
 }
 .composeAI {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  column-gap: 8px;
-  padding: 10px;
+  gap: 4px;
+  padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: var(--bg);
 }
-.composeAI:focus-within {
-  border-color: var(--accent);
+.composeAI:has(textarea:focus) {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
 }
-.composeAI .chatQuote {
-  grid-column: 1 / -1;
+.composeTools {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
 }
-.composeAI small[role="alert"] {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  margin: 5px 0 0;
+.composeAI .feedbackAction,
+.composeTools > button {
+  width: var(--control-small);
+  height: var(--control-small);
+}
+.composeAI .feedbackAction svg {
+  width: 15px;
+  height: 15px;
+}
+.composeTools > button:last-child {
+  border-radius: 50%;
+}
+.composeAI .chatQuote,
+.composeAI small {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 5px;
+}
+.composeAI small {
+  order: -1;
 }
 .chat .composeAI textarea {
+  flex: 1 1 0;
   min-width: 0;
-  width: 100%;
-  min-height: 46px;
-  max-height: 15vh;
-  padding: 2px;
+  min-height: var(--control-small);
+  max-height: min(22vh, 180px);
+  padding: 6px var(--space-1);
+  line-height: var(--ui-line);
   margin: 0;
   border: 0;
   outline: none;
@@ -119,9 +373,8 @@
   display: block;
   margin-bottom: 8px;
 }
-.noteBar svg,
-.studySide svg,
-.studyDialog svg {
+.studySide svg:where(.lucide),
+.studyDialog svg:where(.lucide) {
   width: 16px;
   height: 16px;
 }
@@ -130,8 +383,67 @@
   color: var(--accent);
 }
 .editGrid.exploring {
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 35%, 380px);
-  gap: 15px;
+  column-gap: 0;
+  grid-template-columns: minmax(0, 1fr) var(--panel-gap) var(--panel-width, 35%);
+}
+.panelDivider {
+  display: none;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 2;
+}
+.exploring .panelDivider {
+  display: block;
+}
+.panelDivider::before,
+.panelDivider::after,
+.panelDivider span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: var(--radius-small);
+}
+.panelDivider::before {
+  content: "";
+  inset-block: var(--space-2);
+  /* Extend into the borders without covering the note scrollbar. */
+  width: calc(100% + 6px);
+  color: var(--line);
+  background: linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+}
+.panelDivider:is(:hover, :focus-visible, .moving)::before {
+  color: var(--field-hover);
+}
+.panelDivider:is(:hover, :focus-visible, .moving)::after {
+  content: "";
+  top: clamp(8px, calc(var(--handle-y, 50%) - 38px), 100% - 84px);
+  width: 4px;
+  height: 76px;
+  background: var(--accent);
+}
+.panelDivider span {
+  display: none;
+  top: var(--space-3);
+  left: auto;
+  right: calc(100% + var(--space-2));
+  transform: none;
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
+  font-size: var(--label-size);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 1;
+}
+.panelDivider:is(:focus-visible, .moving) span {
+  display: block;
+}
+.editGrid:has(.panelDivider.moving) {
+  cursor: col-resize;
+  user-select: none;
 }
 .exploring .formats {
   flex-wrap: wrap;
@@ -147,21 +459,31 @@
 .studySide {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ui-size);
 }
-.studySide header {
-  padding: 10px 12px;
+.panelHeader {
+  position: relative;
+  flex: none;
+  padding: var(--space-2);
   border-bottom: 1px solid var(--line);
+  z-index: 2;
+}
+.panelActions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1px;
 }
 .studyScroll {
   min-height: 0;
   overflow: auto;
-  padding: 15px;
+  padding: var(--space-3);
 }
 .studyScroll,
 .studyDetail,
@@ -254,24 +576,24 @@
   margin: auto;
   width: min(500px, 92vw);
   padding: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-panel);
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line);
-  box-shadow: 0 18px 80px var(--shadow);
+  box-shadow: var(--dialog-shadow);
 }
 .studyDialog::backdrop {
   background: #17121066;
 }
 .studySummary {
-  padding: 25px;
+  padding: var(--space-6);
   max-height: calc(90vh - 80px);
   overflow: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 .studySummary h2 {
-  font-size: 22px;
+  font-size: var(--h3-size);
 }
 .studyDialog blockquote {
   background: var(--tint);
@@ -295,45 +617,36 @@
   border-top: 1px solid var(--line);
 }
 @container (max-width:636px) {
+  .exploring .panelDivider {
+    display: none;
+  }
   .editGrid.exploring {
     display: block;
     position: relative;
   }
-  .exploring .paper {
+  .exploring .manuscript {
     visibility: hidden;
   }
   .studySide {
     position: absolute;
-    inset: 8px 0 0;
+    inset: 0;
     z-index: 3;
   }
 }
 @media (max-height: 670px) {
-  .editGrid {
-    padding-top: 6px;
+  .noteScroll {
+    padding-top: 9px;
   }
   .formats {
     padding-block: 4px;
     margin-bottom: 4px;
   }
 }
-.noteBar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-}
-.noteBar .noteMenu:first-child {
-  margin-left: -8px;
-}
-.noteBar button[aria-pressed="true"],
 .noteChoices button[aria-pressed="true"] {
   background: var(--soft);
   color: var(--accent);
 }
 .noteMenu {
-  position: relative;
   min-width: 0;
 }
 .noteMenu > button {
@@ -344,87 +657,91 @@
 }
 .noteChoices {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% - 5px);
   display: flex;
   flex-direction: column;
   gap: 2px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--radius-control);
   padding: 6px;
   z-index: 12;
-  box-shadow: 0 6px 22px var(--shadow);
+  box-shadow: var(--menu-shadow);
   background: var(--bg);
   min-width: 148px;
   max-height: min(55vh, 440px);
   overflow: auto;
 }
 .noteChoices.left {
-  left: 0;
+  left: 10px;
+  width: min(196px, 95%);
 }
 .noteChoices.right {
-  right: 0;
-  width: min(320px, 98cqw);
+  right: 9px;
+  width: min(320px, calc(100% - 18px));
 }
 .noteChoices > button {
   justify-content: flex-start;
   text-align: left;
-  min-height: 35px;
+  min-height: var(--control-height);
 }
-.noteChoices .formats {
+.noteTools .formats {
   gap: 1px;
   padding-top: 0;
   margin: 0;
   flex-wrap: wrap;
 }
-.noteChoices .formats small {
+.noteTools .formats small {
   padding-right: 4px;
   color: var(--sub);
 }
-.noteChoices .deleteDraft {
+.noteTools .deleteDraft {
   border-top: 1px solid var(--line);
   border-radius: 0 0 6px 6px;
 }
-.chat header {
-  position: relative;
-  padding: 8px;
-  gap: 2px;
-  z-index: 2;
+.noteTools .studyScroll {
+  gap: 4px;
+  padding: 12px;
 }
-.chat .noteMenu {
-  flex: 1;
-  position: static;
+.noteTools .studyScroll > button {
+  justify-content: start;
+  min-height: 36px;
 }
-.chat .noteMenu > button {
+.panelHeader > .noteMenu > button {
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--body-size);
+  line-height: var(--body-line);
   font-weight: 600;
+  padding-inline: var(--space-2);
+  gap: 6px;
 }
-.chat .noteMenu span {
+.panelHeader > .noteMenu > button svg:first-child {
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.panelHeader > .noteMenu > button svg:last-child {
+  color: var(--quiet);
+  width: 14px;
+  height: 14px;
+}
+.panelHeader > .noteMenu > button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.panelActions .noteMenu span {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
   min-width: 0;
 }
-.chat .noteChoices {
-  left: 8px;
-  right: 8px;
-  top: calc(100% - 3px);
+.panelActions .noteChoices {
   max-height: min(46vh, 380px);
 }
-.chat .noteChoices small {
+.panelActions .noteChoices small {
   color: var(--quiet);
   padding: 5px 9px;
 }
-.chat .noteChoices button {
+.panelActions .noteChoices button {
   justify-content: space-between;
-}
-.chat .branchTurn {
-  font-size: 12px;
-  padding: 0 4px;
-  color: var(--quiet);
-}
-.chat .branchTurn:hover {
-  color: var(--accent);
 }
 .aux .prepSection {
   border-top: 1px solid var(--line);
@@ -444,19 +761,4 @@
 }
 .aux .prepSection > small {
   display: block;
-}
-@container (max-width:430px) {
-  .noteBar {
-    gap: 0;
-  }
-  .noteBar > button,
-  .noteMenu > button {
-    padding-inline: 6px;
-  }
-  .noteBar > button[aria-pressed] svg:not(:only-child) {
-    display: none;
-  }
-  .noteBar > button:nth-child(4) svg {
-    display: none;
-  }
 }

@@ -8,10 +8,10 @@ import {
   History,
   MessageCircleQuestion,
   Plus,
-  X,
-} from "lucide-react";
+} from "./icons";
 import { when, type Draft } from "./model";
-import { Button, Hint } from "./ui";
+import { Button } from "./ui";
+import { PanelHeader } from "./WritingPanel";
 import {
   addQuestion,
   locate,
@@ -89,7 +89,7 @@ export function StudyPanel({
   }
   return (
     <aside className="studySide" aria-label="탐구 기록">
-      <header>
+      <PanelHeader tool="study" privacy="비공개 · 이 PC에 작성 순서대로 저장">
         {panel !== "list" && (
           <Button
             size="icon"
@@ -99,24 +99,11 @@ export function StudyPanel({
             <ArrowLeft />
           </Button>
         )}
-        <h3>
-          {panel === "new"
-            ? "나만의 구절 메모"
-            : focused
-              ? "질문 살펴보기"
-              : "탐구 기록"}
-        </h3>
-        <Hint lock text="비공개 · 이 PC에 작성 순서대로 저장" />
-        <Button
-          className="ml-auto"
-          size="icon"
-          aria-label="탐구 기록 닫기"
-          onClick={() => open(null)}
-        >
-          <X />
-        </Button>
-      </header>
+      </PanelHeader>
       <div className="studyScroll" ref={scroll}>
+        {panel !== "list" && (
+          <h3>{panel === "new" ? "나만의 구절 메모" : "질문 살펴보기"}</h3>
+        )}
         {panel === "list" && (
           <>
             <details open={!!study.goal || undefined}>
@@ -170,10 +157,8 @@ export function StudyPanel({
             }}
           >
             <blockquote>{pending.source.text}</blockquote>
-            {pending.source.ambiguous && (
-              <small>
-                같은 구절이 여러 곳에 있어요. 위치 표시 없이 원문을 남겨요.
-              </small>
+            {locate(body, pending.source) < 0 && (
+              <small>본문 위치를 확인할 수 없어 당시 구절만 남겨요.</small>
             )}
             <label>
               궁금한 점

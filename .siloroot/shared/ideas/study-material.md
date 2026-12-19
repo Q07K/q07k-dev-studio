@@ -1,8 +1,8 @@
 ---
 type: idea
-status: 아이디어
+status: 진행 중
 created: 2026-12-13
-related: [shared/ideas/topic-workspace.md, shared/ideas/study-dialogue.md]
+related: [shared/ideas/topic-workspace.md, shared/ideas/study-dialogue.md, shared/requirements/study-material.md]
 ---
 
 # 교재를 펼쳐 놓고 내 노트에 쓰며 공부하기
@@ -42,3 +42,5 @@ related: [shared/ideas/topic-workspace.md, shared/ideas/study-dialogue.md]
 ## 미정 사항
 
 - 처음 단원을 열었을 때 원문을 바로 읽을지, 여러 자료를 엮은 해설을 먼저 읽을지
+
+- 2026-12-15에 착수한 범위는 `shared/requirements/study-material.md`에 기록함

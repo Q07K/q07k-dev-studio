@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-13
-related: [shared/decisions/repository-names.md, shared/decisions/settings-navigation.md]
+related: [shared/decisions/repository-names.md, shared/decisions/settings-navigation.md, shared/requirements/design-system.md, shared/decisions/ui-icons.md]
 ---
 
 # Q07K.dev 캐릭터와 글자색을 공유하는 Blog와 Studio
@@ -12,10 +12,12 @@ related: [shared/decisions/repository-names.md, shared/decisions/settings-naviga
 ## 맥락
 
 - 2026-12-13 사용자가 캐릭터와 Q07K.dev가 나란히 있는 로고를 두 제품에 적용하도록 요청함
+- 두 제품의 기능 아이콘은 `shared/decisions/ui-icons.md`에서 정함
 
 ## 정한 것
 
 - 기존 캐릭터와 굵은 Q07K, 주황색 .dev 조합을 공통으로 사용함
+- 2026-12-17 사용자가 Studio의 `sidebar-08`을 고른 이유를 재확인함. 사이드바, 상단 바, 창 제어부와 패널 바깥 여백을 한 바탕으로 이어 안쪽 작업 영역에 시선이 머물게 함
 
 ## 근거
 
@@ -34,3 +36,5 @@ related: [shared/decisions/repository-names.md, shared/decisions/settings-naviga
 - 하단에는 구분선 아래 톱니바퀴 아이콘과 ‘설정 및 프로필’을 한 줄로 표시하고 로컬 프로필 이름은 설정 화면으로 옮김
 - 작업실과 설정에서 공통으로 유지할 사이드바 모양과 메뉴 전환은 `shared/decisions/settings-navigation.md`에 기록함
 - 기존 원고 경로를 유지하도록 앱 식별자 `dev.q07k.techstudio` 유지
+- 2026-12-17 v0.12.4에서 Studio 로고의 .dev에 슬레이트를 적용함. Blog와 공유하는 원본은 유지함. `shared/requirements/design-system.md`
+- 배색 시안에서도 바깥 배경은 한 면으로 유지함. 사이드바 경계에 별도 색이나 세로 구분선을 넣지 않음

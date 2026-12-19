@@ -11,12 +11,12 @@ import {
   ArrowUp,
   Check,
   Ellipsis,
-  GitBranch,
+  ExploreNoteIcon,
   ImagePlus,
-  NotebookPen,
+  PassageMemoIcon,
   TrendingUp,
   X,
-} from "lucide-react";
+} from "./icons";
 import {
   citePassage,
   type Citation,
@@ -25,6 +25,7 @@ import {
   type Passage,
 } from "./study";
 import "./selection.css";
+import { noteViewport } from "./editorViewport";
 
 type Picked = {
   text: string;
@@ -56,7 +57,7 @@ function pick(
     const range = new Range();
     range.setStart(start.node, start.offset);
     range.setEnd(end.node, end.offset);
-    return { text, source, range, bound: view.scrollDOM };
+    return { text, source, range, bound: noteViewport(view.dom) };
   }
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return;
@@ -285,7 +286,7 @@ export function SelectionMenu({ cm, act, ask, memo }: Props) {
                     title="메모"
                     onClick={() => setMode("memo")}
                   >
-                    <NotebookPen />
+                    <PassageMemoIcon />
                   </button>
                 </>
               )}
@@ -305,7 +306,7 @@ export function SelectionMenu({ cm, act, ask, memo }: Props) {
                 이미지 생성
               </button>
               <button onClick={() => perform("split")}>
-                <GitBranch />
+                <ExploreNoteIcon />
                 탐구 분리
               </button>
               {source && (

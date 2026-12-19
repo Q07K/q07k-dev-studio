@@ -2,7 +2,7 @@
 type: requirement
 status: 진행 중
 created: 2026-12-15
-related: [shared/ideas/study-dialogue.md, shared/issues/question-entry.md, shared/issues/chat-reopen.md, shared/requirements/study-to-draft.md, shared/decisions/note-authorship.md, shared/architecture.md, shared/roadmap.md, shared/ideas/learning-agents.md]
+related: [shared/ideas/study-dialogue.md, shared/issues/question-entry.md, shared/issues/chat-reopen.md, shared/requirements/study-to-draft.md, shared/decisions/note-authorship.md, shared/architecture.md, shared/roadmap.md, shared/ideas/learning-agents.md, shared/decisions/learning-workspace.md, shared/requirements/topic-workspace.md, shared/issues/advisor-math.md, shared/issues/advisor-first-reply.md, shared/design/advisor-note-action.md, shared/design/advisor-panel-width.md]
 ---
 
 # 글을 쓰다가 옆에서 AI에게 바로 묻기
@@ -43,4 +43,92 @@ related: [shared/ideas/study-dialogue.md, shared/issues/question-entry.md, share
 - 글감이나 목차를 받은 뒤에도 기술을 어떻게 배우고 검증하며 문장으로 옮길지 작성자에게 남았음
 - 기술 글을 읽는 사람이 재현할 문제, 적용 조건과 한계가 필요함. 개인 경험을 회고하는 구성은 첫 글의 방향에서 제외함
 - 관련 질문을 어디까지 따라가고 언제 본래 질문으로 돌아올지 돕는 역할은 `shared/ideas/learning-agents.md`에서 검토 중임
-- 사용자가 직접 판단한 근거를 자기 말로 남기고 한 편을 마칠 수 있는지는 미해결임. 다음 버전이나 집필 주제는 정하지 않았음
+- 사용자가 직접 판단한 근거를 자기 말로 남기고 한 편을 마칠 수 있는지는 미해결임. 첫 글 주제는 보류함
+
+## Windows v0.4
+
+- `shared/decisions/learning-workspace.md`에 따라 Advisor가 답변을 생성하는 동안 도착한 문장을 표시함
+- 같은 글의 최근 대화 6쌍과 질문만 전송함. 별도 노트의 질문과 이유는 자동 전송하지 않음
+- 설치된 Codex CLI 0.170.0과 로컬 모의 응답 서버에서 답변 조각 두 건과 완료 알림을 확인함
+- 별도 노트와 복귀는 `shared/requirements/topic-workspace.md`에 기록함
+- 답변 대기 구간은 `shared/issues/advisor-first-reply.md`, 탐구 버튼의 표시 시점과 아이콘은 `shared/design/advisor-note-action.md`에 기록함
+- 실계정 답변 품질, 첫 문장 대기 시간과 실제 학습 몰입은 미확인
+
+## Windows v0.10.0
+
+- 2026-12-16 기술 글의 시작을 함께 찾고 직접 쓴 미완성 원고를 같은 대화에서 검토하는 과정에 적용함
+- 빈 노트에서 주제를 묻거나 제목을 질문으로 가져온 다음 작성자가 직접 전송함
+- 원고 피드백을 선택하면 본문을 복사하거나 질문을 따로 작성하지 않아도 전송 가능함
+- 독자가 기대한 문제와 글의 흐름, 기술적 주장과 근거를 검토함. 글쓴이가 직접 수정함
+- 기존의 검토 질문 한 개 받기와 일반 문답을 유지함. 전송 범위와 버전 연결은 `shared/architecture.md`에 기록함
+- 모의 화면에서 제목으로 시작, 본문 첨부, 수정 전 원문 열기, 후속 대화, 새 대화 분리, 저장 실패 후 재시도와 재시작을 확인함
+- 별도 작업 공간의 실계정 요청 한 건에서 도입부, 통계 근거, 지표 구분과 비교 예시를 담은 답변 수신과 저장을 확인함. 집필을 이어가기 쉬워졌는지는 미확인
+- 수식 표시 문제는 `shared/issues/advisor-math.md`에 기록함
+
+## Windows v0.11.0
+
+- 긴 피드백에서 먼저 고칠 항목을 열고 항목별 보기와 전체 보기, 대화 폭 전환을 지원함
+- 피드백에서 인용문을 누르면 원고의 해당 구절을 선택함. 원고의 말풍선과 상단 복귀 버튼에서 같은 항목으로 돌아감
+- 현재 대화의 최신 피드백 중 확인 전인 항목에만 말풍선을 표시함. 확인 완료와 취소를 비공개 기록에 저장함
+- 원문 변경 시 수정 전 구절과 앞뒤 문맥을 펼쳐서 확인함. 중복되거나 찾지 못한 인용은 자동 이동에서 제외함
+- `shared/issues/advisor-math.md`의 수식 표시를 개선함
+- 이전 실계정 답변을 재생해 네 항목의 원고 이동과 복귀, 좁은 창, 수식과 저장 후 재개를 확인함. 모의 응답으로 대기 중 편집을 확인함
+- 새 요청 문구의 실제 응답 형식과 연결 성공률은 미확인
+
+## Windows v0.11.1
+
+- 다섯 줄이 넘는 질문과 질문 앞의 긴 코드 블록을 접고 원문을 펼칠 수 있게 함. 저장한 질문과 전송 내용은 유지함
+- 대화 제목에 붙여넣은 원문 뒤의 질문을 표시함. 긴 답변을 읽을 때 최신 대화로 돌아가는 버튼을 제공함
+- 원고 피드백, 사용 한도와 전송 버튼을 입력칸 안 한 줄에 배치함. 피드백이 한 항목이면 남은 개수 표시를 생략함
+
+## Windows v0.12.0
+
+- 대화 기록과 새 대화를 패널 상단에 배치함. 기존 대화 제목과 출발한 답변은 대화 기록에서 확인함
+- 원고 첨부와 전송을 한 줄 입력칸 양쪽에 배치함. 입력이 길어지면 높이를 늘림
+- 모의 화면에서 패널 접기와 도구 전환 후 질문 초안, 원고 첨부 상태, 펼친 원문과 읽던 위치를 확인함
+
+## Windows v0.12.5
+
+- ‘별도 노트로 탐구’ 아이콘을 NotebookPen으로 교체함. 해당 답변이 완료된 뒤에만 탐구와 북마크를 함께 표시함
+- 모의 대화에서 대기·작성 중, 중단·오류 시 버튼이 숨겨지고 이전에 완료한 답변의 버튼은 유지됨을 확인함
+
+## Windows v0.12.6
+
+- 질문마다 Advisor의 현재 작업과 경과 시간을 표시함. 완료·중지·오류 뒤에는 전체 시간을 눌러 구간별 소요 시간을 확인함
+- 이전 문답의 시간은 비워 두고 새 문답부터 측정함. 측정 기준과 확인 범위는 `shared/issues/advisor-first-reply.md`에 기록함
+
+## Windows v0.12.7
+
+- 일반 질문은 사용자가 지정한 분량과 형식을 우선하고 이전 대화와 질문 의도에 맞춰 설명의 깊이를 조절함. 같은 요청 안에서 모델에 지시하고 별도 분류 요청은 보내지 않음
+- 대화를 용어 하나로 시작하면 정의·예시·공부할 질문을 본문 3문장 200자 이내로 요청함. ‘별도 탐구 제안’ 한 줄은 분량에서 제외함
+- 뜻을 물으면 짧게 답하고 이유나 원리는 사례와 함께 한두 단락으로 설명함. 비교·설계·구현·문제 해결은 본문 600~900자를 기준으로 삼고 심화 설명, 코드, 상세 절차를 요청하면 필요한 만큼 확장함
+- 본문을 강제로 자르지 않음. 원고 피드백과 구절 검토, 제목·태그 추천에는 기존 지시를 유지함
+- 일반과 Fast의 비교는 `shared/issues/advisor-first-reply.md`에 기록함. 실사용 속도 설정은 유지함
+
+## Windows v0.12.8
+
+- Advisor 입력칸을 직접 클릭하거나 입력을 시작하면 빈 Codex 세션 하나를 미리 준비함. 자동으로 포커스를 옮길 때는 시작하지 않음
+- 전송하기 전에는 질문·이전 대화·원고를 Codex에 보내지 않음. 준비한 세션은 한 문답에만 사용하고 일반 모드를 유지함
+- 준비하지 못했어도 기존 방식으로 질문할 수 있음. 정리 조건과 실제 첫 응답 시간은 `shared/issues/advisor-first-reply.md`에 기록함
+
+## Windows v0.12.9
+
+- 오른쪽 패널 확대 버튼을 제거하고 본문과 패널 사이의 구분선을 좌우로 끌어 너비를 조절함
+- 5번 커서 추적 방식과 확인 범위는 `shared/design/advisor-panel-width.md`에 기록함
+
+## Windows v0.12.10
+
+- 노트를 바꾸거나 Studio를 다시 열어도 마지막으로 조절한 오른쪽 패널 너비를 유지함
+- 저장 범위와 실사용판 검증은 `shared/design/advisor-panel-width.md`에 기록함
+
+## Windows v0.12.11
+
+- 노트 전환과 앱 재실행 후에도 상단 버튼으로 마지막에 선택한 오른쪽 패널의 접힘 상태를 유지함
+- 자동으로 패널을 열 때의 처리와 검증은 `shared/design/advisor-panel-width.md`에 기록함
+
+## Windows v0.12.14
+
+- 입력칸의 위아래 화살표가 헷갈려 사용자가 대화 아래에 이동 버튼을 두는 시안을 선택함
+- 대화 끝까지 100px 넘게 남았을 때 본문과 입력칸 사이 중앙에 아래쪽 꺾쇠만 표시함
+- 버튼을 누르면 마지막 줄로 이동하고 작성 중인 질문에 다시 초점을 둠
+- 모의 대화에서 좁고 넓은 패널의 본문과 버튼이 겹치지 않고 클릭과 Enter로 이동한 뒤 질문 초안이 유지됨을 확인함

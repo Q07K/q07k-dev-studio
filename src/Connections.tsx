@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FolderOpen, RefreshCw, CheckCircle2, Globe } from "lucide-react";
+import { FolderOpen, RefreshCw, CircleCheck, Globe } from "./icons";
 import { Button, Hint, ThumbnailStyle } from "./ui";
 import { CodexLimits } from "./CodexLimits";
 import { invalidateLimits } from "./limitsStore";
@@ -149,14 +149,14 @@ export function ConnectionPanel({ kind }: { kind: "codex" | "gh" }) {
       )}
       {info && (
         <p role="status" className="connectionOk">
-          <CheckCircle2 />
+          <CircleCheck />
           {info}
         </p>
       )}
       {status && (
         <>
           <p role="status" className="connectionOk">
-            <CheckCircle2 />
+            <CircleCheck />
             {status.version} · Q07K 인증 확인
           </p>
           <p>

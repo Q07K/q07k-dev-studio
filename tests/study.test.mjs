@@ -9,6 +9,7 @@ import {
   questionFlow,
   passageConversations,
   threadOptions,
+  promptPreview,
   threadTurns,
   switchThread,
   quotedMessage,
@@ -33,8 +34,9 @@ const start = body.indexOf("긴 문맥");
 const source = passage(body, start, body.indexOf("\n", start));
 const draft = { id: "test", title: "비교 기록", time: 8, body, refs: [] };
 
-test("an exact quotation follows moves, never guesses for duplicates or deleted text", () => {
-  assert.equal(locate(source.text + "\n다른 글", source), 0);
+test("without edit history a unique match cannot prove that the original moved", () => {
+  assert.equal(locate(body, source), start);
+  assert.equal(locate(source.text + "\n다른 글", source), -1);
   assert.equal(locate(body + "\n" + source.text, source), -1);
   assert.equal(locate(body.replace(source.text, "짧은 문맥"), source), -1);
   const ambiguous = passage("중복\n중복", 0, 2);
@@ -218,6 +220,22 @@ test("legacy turns stay linked, a new thread sends no other history, drafts roun
   );
 });
 
+test("a pasted log leaves the actual question visible and the transcript unchanged", () => {
+  const log = "첫 문단\n\n둘째 문단";
+  const question = "```text\n" + log + "\n```\n\n어떤 근거가 필요할까?\n다음 문장";
+  const chat = [{ id: "a", question, answer: "답변" }];
+  assert.deepEqual(promptPreview(question), {
+    excerpt: log,
+    text: "어떤 근거가 필요할까?\n다음 문장",
+    title: "어떤 근거가 필요할까?",
+  });
+  assert.deepEqual(threadOptions({ ...initialStudy, chat }), [
+    ["main", "어떤 근거가 필요할까?"],
+  ]);
+  assert.equal(chatHistory(chat)[0].question, question);
+  assert.equal(promptPreview("```\n미완성").text, "```\n미완성");
+});
+
 test("empty threads don't accumulate and unsent questions stay private", () => {
   let study = { ...initialStudy, message: "개인 질문" };
   study = { ...study, ...switchThread(study, "blank") };
@@ -280,7 +298,12 @@ test("flow groups questions across threads by passage and keeps reasons local", 
   };
   const chat = [
     turn,
-    { id: "2", thread: "next", question: quotedMessage(c.text, "다른 관점") },
+    {
+      id: "2",
+      thread: "next",
+      question: quotedMessage(c.text, "다른 관점"),
+      citations: [c],
+    },
     { id: "3", question: "추가 질문" },
   ];
   const groups = questionFlow(body, chat);
@@ -293,7 +316,7 @@ test("flow groups questions across threads by passage and keeps reasons local", 
     groups[0].items.map((i) => i.prompt),
     ["탐구", "다른 관점"],
   );
-  assert.equal(questionFlow("앞에 추가" + body, chat)[0].at, start + 5);
+  assert.equal(questionFlow("앞에 추가" + body, chat)[0].at, -1);
   assert.equal(questionFlow("다른 글", chat)[0].at, -1);
   assert.equal(questionFlow(body + source.text, chat)[0].at, -1);
   assert.deepEqual(chatHistory(chat), [

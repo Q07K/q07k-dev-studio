@@ -2,13 +2,16 @@
 type: roadmap
 status: 사용 중
 created: 2026-12-12
-related: [shared/decisions/blog-studio-roles.md, shared/requirements/study-dialogue.md, shared/requirements/study-to-draft.md, shared/requirements/blog-publishing.md, shared/requirements/article-images.md, shared/requirements/publication-management.md]
+related: [shared/requirements/design-system.md, shared/decisions/studio-major-version.md, shared/requirements/codex-limits.md, shared/requirements/draft-info.md, shared/requirements/note-versions.md, shared/requirements/advisor-threads.md, shared/decisions/studio-release.md, shared/ideas/desktop-updates.md, shared/decisions/blog-studio-roles.md, shared/requirements/study-dialogue.md, shared/requirements/study-to-draft.md, shared/requirements/blog-publishing.md, shared/requirements/article-images.md, shared/requirements/publication-management.md, shared/decisions/learning-workspace.md, shared/requirements/topic-workspace.md, shared/requirements/study-progress.md, shared/requirements/study-material.md, shared/requirements/study-keywords.md, shared/requirements/editor-tools.md, shared/requirements/advisor-progress.md]
 ---
 
 # 로드맵
 
+- 공식 배포 전 실행 경로와 설정 버전 표시는 `shared/decisions/studio-release.md`를 따름
+- 사용자가 v1.0.0 전환을 요청할 때까지 v0.x.y를 유지함. `shared/decisions/studio-major-version.md`
+
 - 새 기능을 검토할 때 먼저 볼 기준은 `shared/decisions/blog-studio-roles.md`의 제품 목적과 역할
-- 2026-12-15 이어서 볼 곳은 `shared/requirements/study-dialogue.md`의 첫 사용 결과임. AI 응답은 확인했으나 기술 학습과 집필로 이어지지 못함. 후속 구현 범위는 미정임
+- 2026-12-15 첫 글 선택을 보류하고 Studio에서 학습과 정리를 이어 가기로 함. 14개 요청과 적용 범위는 `shared/decisions/learning-workspace.md`에 기록함
 
 만들기로 정한 것만 올린다. 생각 중인 것은 아이디어(`shared/ideas/`)에만 둔다. 칸을 옮길 때 아이디어와 요구사항의 `status`도 맞춘다.
 
@@ -18,9 +21,18 @@ related: [shared/decisions/blog-studio-roles.md, shared/requirements/study-dialo
 
 | 기능 | 요구사항 | 상태 |
 | --- | --- | --- |
-| 홈에서 원고를 열고 글 옆에서 AI에게 바로 질문하기 | `shared/requirements/study-dialogue.md` | Windows v0.3 구현, 첫 사용에서 문답이 반복되고 집필 중단 |
+| 계정 구독에 따른 Codex 한도 확인 | `shared/requirements/codex-limits.md` | v0.12.0 이중 링을 20px로 줄이고 상세 내역을 유지함 |
+| 직접 쓴 버전에서 검토 질문을 찾고 탐구 전후의 설명 비교하기 | `shared/requirements/note-versions.md` | v0.6 모의 화면 확인, 실사용 확인 전 |
+| 같은 노트에서 질문별로 대화를 나누고 글을 발행할 때 공개 정보를 준비하기 | `shared/requirements/advisor-threads.md` | v0.5.2 구절 숫자에서 대화 재개, 모의 화면 확인 |
+| 홈에서 학습을 재개하고 탐구한 내용을 본론에 연결하기 | `shared/requirements/topic-workspace.md` | v0.4 첫 구현, 실사용 확인 전 |
+| 직접 남긴 설명과 판단의 변화를 살펴보기 | `shared/requirements/study-progress.md` | v0.4 첫 구현, 실사용 확인 전 |
+| Studio에서 원문을 찾아 읽고 근거를 관리하기 | `shared/requirements/study-material.md` | v0.4 첫 구현, 실사용 확인 전 |
+| 프로젝트 사례를 빼고 학습 키워드와 맥락만 다시 보기 | `shared/requirements/study-keywords.md` | v0.4 첫 구현, 실사용 확인 전 |
+| 본문을 쓰면서 블록을 넣고 제목과 태그를 고르기 | `shared/requirements/editor-tools.md` | v0.12.3 큰 글자와 위아래 가로선으로 인용문 표시 |
+| 원고의 생성, 수정, 마지막 작업과 삭제 시각 확인 | `shared/requirements/draft-info.md` | v0.7 원고 카드, 파일 정보와 휴지통 구현 |
+| 글을 시작하고 원고 옆에서 AI에게 질문과 피드백 받기 | `shared/requirements/study-dialogue.md` | v0.12.14 최신 대화 이동 버튼을 입력칸에서 분리해 대화 아래에 표시 |
 | 구절에서 질문을 나누고 원고 마무리 후 같은 자리에서 이어 쓰기 | `shared/requirements/study-to-draft.md` | Windows v0.2 첫 집필 피드백을 받아 v0.3에서 구절 메모와 AI 질문 분리 |
-| SiloRoot 공부 노트를 다시 읽고 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` | Windows v0.1 구현, 실제 글 한 편으로 사용성 확인 필요 |
+| SiloRoot 학습 키워드로 시작해 오프라인에서 Markdown 초안 한 편 쓰기 | `shared/requirements/study-to-draft.md` | v0.4부터 키워드와 맥락만 표시함 |
 | Codex CLI로 썸네일과 본문 이미지 생성 | `shared/requirements/article-images.md` | 구현 후 실제 생성 확인 대기 |
 | GitHub CLI로 새 글 발행 | `shared/requirements/blog-publishing.md` | 테스트 글과 이미지 공개 확인 |
 
@@ -37,9 +49,12 @@ related: [shared/decisions/blog-studio-roles.md, shared/requirements/study-dialo
 
 | 기능 | 아이디어 |
 | --- | --- |
+| Studio에서 공식 버전을 확인하고 업데이트 설치 | `shared/ideas/desktop-updates.md` |
 
 ## 완료
 
 | 기능 | 요구사항 | 확인 범위 |
 | --- | --- | --- |
+| Advisor 사고 요약과 웹 활동 실시간 표시 | `shared/requirements/advisor-progress.md` | v0.12.18 실제 원고 피드백 경로와 모의 화면 확인 |
+| Studio 브랜드와 디자인 시스템 구성 | `shared/requirements/design-system.md` | v0.12.4 공통 토큰과 개발용 Playground 적용, 브라우저 모의 검수와 Windows 빌드 확인 |
 | 공개 글 수정, 주소 변경과 공개 삭제 | `shared/requirements/publication-management.md` | Windows 로컬 구현과 모의 검증 완료, 실제 배포 미실시 |

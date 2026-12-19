@@ -1,49 +1,11 @@
-.inlineTools {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-  margin-left: -5px;
-}
-.inlineTools button[aria-pressed="true"] {
-  background: var(--tint);
-  color: var(--accent);
-}
-@container (max-width: 530px) {
-  .inlineTools {
-    gap: 0;
-  }
-  .inlineTools button {
-    width: 26px;
-  }
-  .noteBar > button {
-    padding-inline: 6px;
-  }
-}
-@container (max-width: 465px) {
-  .inlineTools button:nth-child(n + 3) {
-    display: none;
-  }
+.paper .cm-line.mdSpaced {
+  padding-block: var(--block-before, 0px) var(--block-after, 0px);
 }
 .paper .cm-line.mdHeading {
-  font-size: 1.06em;
-  font-weight: 670;
-  line-height: 1.48;
-  letter-spacing: -0.028em;
-  padding-block: 5px 2px;
-}
-.paper .cm-line.mdH1 {
-  font-size: 1.75em;
-  font-weight: 740;
-}
-.paper .cm-line.mdH2 {
-  font-size: 1.45em;
-  font-weight: 710;
-}
-.paper .cm-line.mdH3 {
-  font-size: 1.22em;
-}
-.paper .cm-line.mdH4 {
-  font-size: 1.12em;
+  font-size: var(--heading-size);
+  font-weight: var(--heading-weight);
+  line-height: var(--heading-line);
+  letter-spacing: var(--heading-tracking);
 }
 .mdBold {
   font-weight: 720;
@@ -83,7 +45,7 @@
   text-align: center;
   font-weight: 600;
   width: var(--marker-width);
-  color: var(--accent);
+  color: var(--sub);
   font-variant-numeric: tabular-nums;
 }
 .mdBulletShape {
@@ -102,13 +64,43 @@
   margin: 0 calc(var(--marker-width) - 19px) 0 3px;
   vertical-align: -2px;
   cursor: pointer;
-  accent-color: var(--rust);
+  accent-color: var(--accent);
 }
 .paper .cm-line.mdQuote {
-  padding-left: 16px;
-  box-shadow: inset 3px 0 var(--accent);
-  color: var(--sub);
-  background: var(--tint);
+  position: relative;
+  letter-spacing: 0;
+  font:
+    500 var(--quote-size)/var(--quote-line) "Noto Serif KR",
+    Batang,
+    AppleMyungjo,
+    serif;
+  text-align: center;
+  text-wrap: balance;
+}
+.paper .cm-line.mdQuote:not(.mdList) {
+  padding-inline: 8px;
+}
+/* Keep both sides of the rule inside CodeMirror's measured line box. */
+.paper .cm-line.mdQuoteFirst {
+  padding-top: calc(var(--block-before, 0px) + var(--space-3));
+}
+.paper .cm-line.mdQuoteLast {
+  padding-bottom: calc(var(--block-after, 0px) + var(--space-3));
+}
+.mdQuoteFirst::before,
+.mdQuoteLast::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--rule);
+  pointer-events: none;
+}
+.mdQuoteFirst::before {
+  top: var(--block-before, 0px);
+}
+.mdQuoteLast::after {
+  bottom: var(--block-after, 0px);
 }
 .mdRule {
   display: inline-block;
@@ -119,19 +111,23 @@
 }
 .paper .cm-line.mdCode {
   font:
-    14px/1.65 Consolas,
+    var(--ui-size)/var(--code-line) Consolas,
     monospace;
   letter-spacing: 0;
-  padding-inline: 14px;
-  background: light-dark(#f5f5f4, #292828);
+  padding-inline: var(--space-4);
+  background: linear-gradient(var(--tint), var(--tint)) 0
+    var(--block-before, 0px) / 100%
+    calc(100% - var(--block-before, 0px) - var(--block-after, 0px)) no-repeat;
 }
 .paper .cm-line.mdCodeFirst {
-  border-radius: 9px 9px 0 0;
-  padding-top: 7px;
+  border-top-left-radius: var(--radius-control);
+  border-top-right-radius: var(--radius-control);
+  padding-top: calc(var(--block-before, 0px) + var(--space-3));
 }
 .paper .cm-line.mdCodeLast {
-  border-radius: 0 0 9px 9px;
-  padding-bottom: 7px;
+  border-bottom-left-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-control);
+  padding-bottom: calc(var(--block-after, 0px) + var(--space-3));
 }
 .paper .cm-line.mdCodeLabel {
   font-size: 12px;
@@ -146,22 +142,22 @@
 .paper .cm-line.mdRow {
   display: flex;
   padding: 0;
-  font-size: 0.92em;
-  line-height: 1.6;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
   border-left: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 .mdRow .mdCell {
   flex: 1 1 0;
   min-width: 0;
-  padding: 6px 8px;
+  padding: var(--space-2) var(--space-3);
   border-right: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 .paper .cm-line.mdTableHead {
   background: var(--panel);
   border-top: 1px solid var(--line);
-  font-weight: 650;
+  font-weight: 600;
 }
 .mdRow .mdCell:focus-within {
   background: var(--soft);

@@ -9,27 +9,32 @@
   gap: 6px;
 }
 .quotaToggle {
-  font-size: 12px;
-  width: 100%;
-  padding: 5px 6px;
-  margin-top: 5px;
+  height: 28px;
+  width: 28px;
+  justify-content: center;
   color: var(--sub);
-  border-radius: 7px;
+  border-radius: 50%;
 }
-.quotaToggle svg {
-  width: 15px;
-  height: 15px;
+.quotaToggle .quotaDial {
+  width: 20px;
+  height: 20px;
 }
-.quotaToggle span {
-  margin-left: auto;
+.quota [data-ring="outer"] {
+  --quota-color: var(--accent);
+  --quota-track: var(--hover);
+}
+.quota [data-ring="inner"] {
+  --quota-color: var(--warning);
+  --quota-track: var(--hover);
 }
 .quotaToggle:hover,
 .quotaToggle[aria-expanded="true"] {
   background: var(--hover);
   color: var(--ink);
 }
-.quotaToggle[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
+.quota.compact {
+  position: static;
+  margin-left: auto;
 }
 .quotaCard {
   background: var(--bg);
@@ -40,12 +45,12 @@
 }
 .quota.compact .quotaCard {
   position: absolute;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 6px);
   inset-inline: 0;
   z-index: 9;
   max-height: min(52vh, 430px);
   overflow: auto;
-  box-shadow: 0 6px 24px var(--shadow);
+  box-shadow: var(--menu-shadow);
 }
 .quotaLine {
   justify-content: space-between;
@@ -61,12 +66,12 @@
   height: 6px;
   border-radius: 5px;
   overflow: hidden;
-  background: var(--line);
+  background: var(--quota-track, var(--line));
   margin: 5px 0 3px;
 }
 .quotaTrack > div {
   height: 100%;
-  background: var(--accent);
+  background: var(--quota-color, var(--accent));
   border-radius: inherit;
 }
 .quotaCard small {

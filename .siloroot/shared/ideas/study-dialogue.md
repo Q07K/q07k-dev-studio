@@ -2,12 +2,13 @@
 type: idea
 status: 진행 중
 created: 2026-12-12
-related: [shared/requirements/study-dialogue.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
+related: [shared/ideas/advisor-threads.md, shared/ideas/advisor-progress.md, shared/requirements/study-dialogue.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
 ---
 
 # AI와 공부하고 원고는 직접 쓰기
 
 - 2026-12-15 원고 옆 대화부터 구현함. 범위와 결과는 `shared/requirements/study-dialogue.md`에 기록함
+- 첫 답변을 기다리는 동안 검색 활동과 추론 요약을 보여 주는 방안은 `shared/ideas/advisor-progress.md`에서 검토함
 
 - `shared/design/offline-editor.md`의 첫 답 작성과 원문 대조 사이에 대화를 넣을지 논의하며 나온 아이디어
 
@@ -51,6 +52,10 @@ related: [shared/requirements/study-dialogue.md, shared/design/offline-editor.md
 - 사용자가 실험 결과나 설계 근거를 대조하고 판단을 유지하거나 고친 이유를 직접 작성
 - 대화에서 남은 질문은 `shared/ideas/study-schedule.md`의 다음 복습 후보로 등록
 - 도움 없이 답한 기록은 `shared/ideas/study-progress.md`에서 별도로 집계
+
+## 같은 노트에서 주제가 달라질 때
+
+- 대화를 지우지 않고 주제별로 이어 가는 제안은 `shared/ideas/advisor-threads.md`에서 검토함
 
 ## 구현 전 확인
 

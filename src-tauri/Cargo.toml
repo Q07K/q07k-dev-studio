@@ -1,6 +1,6 @@
 [package]
 name = "tech-studio"
-version = "0.9.5"
+version = "0.12.18"
 description = "Q07K.dev Studio"
 edition = "2021"
 
@@ -21,6 +21,9 @@ tempfile = "3"
 walkdir = "2"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

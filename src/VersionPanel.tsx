@@ -1,10 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import {
-  Check,
-  GitCompare,
-  History,
-  MessageCircleQuestion,
-} from "lucide-react";
+import { Check, GitCompare, MessageCircleQuestion } from "./icons";
 import { Panel } from "./Panels";
 import { Button } from "./ui";
 import { when, type Draft } from "./model";
@@ -22,7 +17,6 @@ export function VersionPanel({
   study,
   save,
   flush,
-  close,
   openTurn,
   review,
   initial,
@@ -31,7 +25,6 @@ export function VersionPanel({
   study: Study;
   save: (patch: Partial<Study>) => void;
   flush: () => Promise<boolean>;
-  close: () => void;
   openTurn: (turn: ChatTurn) => void;
   review: (question: string, citation: Citation, number: number) => void;
   initial?: number;
@@ -68,7 +61,10 @@ export function VersionPanel({
       ),
     [version, number, range],
   );
-  const reviews = study.chat?.filter((t) => t.reviewVersion === number) ?? [];
+  const reviews =
+    study.chat?.filter(
+      (t) => t.reviewVersion === number || t.feedbackVersion === number,
+    ) ?? [];
   function choose(n: number) {
     setNumber(n);
     setBase(undefined);
@@ -89,12 +85,7 @@ export function VersionPanel({
     await persist();
   }
   return (
-    <Panel
-      title="노트 버전"
-      privacy="비공개 · 버전과 검토 대화"
-      icon={<History />}
-      close={close}
-    >
+    <Panel tool="versions" privacy="비공개 · 버전과 검토 대화">
       <div ref={root} className="versionBox">
         {(dirty || !latest) && (
           <>
@@ -173,7 +164,11 @@ export function VersionPanel({
                 >
                   <MessageCircleQuestion />{" "}
                   <span>
-                    {t.answer ? revisitTitle(t) : t.citations?.[0]?.text}
+                    {t.feedbackVersion
+                      ? "원고 피드백 · " + t.question
+                      : t.answer
+                        ? revisitTitle(t)
+                        : t.citations?.[0]?.text}
                   </span>
                 </button>
               ))}

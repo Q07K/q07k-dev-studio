@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./ui";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "./icons";
 
 export function NoteMenu({
   label,

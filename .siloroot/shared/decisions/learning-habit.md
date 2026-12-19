@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-12
-related: [shared/decisions/studio-purpose.md, shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md]
+related: [shared/decisions/studio-purpose.md, shared/requirements/study-to-draft.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/requirements/study-progress.md]
 ---
 
 # 실제 문제에 지식을 꺼내 쓰는 습관을 최우선으로 두기
@@ -38,3 +38,4 @@ related: [shared/decisions/studio-purpose.md, shared/requirements/study-to-draft
 - 일정과 성장 지표 후보는 `shared/ideas/study-schedule.md`, `shared/ideas/study-progress.md`에서 검토함
 - Windows v0.1에 한 줄 기록과 재개, 이전 답 가리기, 활동 날짜 집계를 적용함. 장기 사용 검증과 알림 설정은 미실시
 - Windows v0.2에 선택적인 목표, 미해결 질문을 둔 채 마무리하기와 편집 위치 복원을 적용함
+- v0.4에서 직접 남긴 판단, 적용 사례와 활동 기록을 구분함. `shared/requirements/study-progress.md`

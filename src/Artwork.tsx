@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { CodeXml } from "lucide-react";
+import { CodeXml } from "./icons";
 
 export function Artwork() {
   const canvas = useRef<HTMLCanvasElement>(null);

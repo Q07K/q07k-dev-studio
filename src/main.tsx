@@ -39,4 +39,13 @@ async function start() {
     );
   }
 }
-void start();
+if (
+  import.meta.env.DEV &&
+  new URLSearchParams(location.search).has("playground")
+) {
+  void import("./Playground").then(({ Playground }) =>
+    root.render(<Playground />),
+  );
+} else {
+  void start();
+}

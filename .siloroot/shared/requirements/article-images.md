@@ -2,7 +2,7 @@
 type: requirement
 status: 진행 중
 created: 2026-12-13
-related: [shared/requirements/blog-publishing.md, shared/decisions/blog-tools.md, shared/architecture.md, shared/roadmap.md]
+related: [shared/requirements/blog-publishing.md, shared/decisions/blog-tools.md, shared/architecture.md, shared/roadmap.md, shared/decisions/learning-workspace.md, shared/requirements/editor-tools.md, shared/issues/body-image.md]
 ---
 
 # 원고에서 썸네일과 본문 그림 만들기
@@ -27,3 +27,9 @@ related: [shared/requirements/blog-publishing.md, shared/decisions/blog-tools.md
 - 설정에서 Codex CLI 실행 파일 선택, 브라우저 로그인과 기능 확인 지원
 - 편집기에서 모눈종이 썸네일과 본문 삽화 생성, PNG 가져오기와 Markdown 삽입 지원
 - CLI 로그인, 세션별 PNG 처리, 모의 화면 확인. 실제 이미지 생성은 미실행
+
+## Windows v0.4
+
+- `shared/requirements/editor-tools.md`의 제목 또는 본문에서 추천받은 장면을 썸네일 초안으로 수정할 수 있음
+- 구절이나 슬래시 명령에서 본문 이미지 도구를 열고 그림을 바로 확인함
+- 삽입 단계 변경과 확인 범위는 `shared/issues/body-image.md`에 기록함

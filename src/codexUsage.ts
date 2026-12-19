@@ -40,6 +40,15 @@ export function rows(data: Limits) {
           id: limitId + "-" + i,
           bucket: limitId,
           name: limitName || (limitId === "codex" ? "Codex" : limitId),
+          minutes: w.windowDurationMins,
+          ring:
+            limitId !== "codex"
+              ? undefined
+              : w.windowDurationMins === 300
+                ? "outer"
+                : w.windowDurationMins === 10080
+                  ? "inner"
+                  : undefined,
           label: period(w.windowDurationMins, i ? "추가 한도" : "기본 한도"),
           remaining: Math.max(0, Math.round((100 - w.usedPercent) * 10) / 10),
           reset:
@@ -48,6 +57,36 @@ export function rows(data: Limits) {
       ];
     }),
   );
+}
+export function quotaRings(data: Limits, now: number) {
+  if (data.allowed === false) return [];
+  const available = rows(data).filter((r) => r.reset === null || r.reset > now);
+  return ["outer", "inner"].flatMap((ring) => {
+    const row = available.find((r) => r.ring === ring);
+    return row ? [row] : [];
+  });
+}
+
+// The round caps occupy part of the visible arc. Keep its leading edge at 12 o'clock.
+export const ringWidth = 13;
+export function quotaArc(radius: number, remaining: number) {
+  const sweep = (remaining / 100) * 2 * Math.PI;
+  const cap = Math.asin(ringWidth / (2 * radius));
+  if (sweep <= 0) return { kind: "empty" } as const;
+  if (remaining >= 100) return { kind: "full" } as const;
+  if (sweep <= 2 * cap) {
+    return {
+      kind: "dot",
+      cx: 50 + radius * Math.sin(sweep / 2),
+      cy: 50 - radius * Math.cos(sweep / 2),
+      r: Math.max(2.4, radius * Math.sin(sweep / 2)),
+    } as const;
+  }
+  return {
+    kind: "arc",
+    start: (cap * 180) / Math.PI - 90,
+    length: radius * (sweep - 2 * cap),
+  } as const;
 }
 export function summary(data: Limits, now: number) {
   if (data.allowed === false) return "기본 제공량 사용 제한";

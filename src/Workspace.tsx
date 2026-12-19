@@ -8,7 +8,7 @@ import {
   BookOpenCheck,
   Check,
   ArrowUpRight,
-} from "lucide-react";
+} from "./icons";
 import { Button, Head, Hint } from "./ui";
 import { day, when, type Draft, type Journal } from "./model";
 import { growth, openBranches } from "./learning";

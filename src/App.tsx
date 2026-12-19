@@ -1,9 +1,12 @@
 import { invalidateLimits } from "./limitsStore";
+import { feedbackRequest } from "./versions";
+import { linkFeedback, pendingLines } from "./feedback";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { Home, Growth } from "./Workspace";
 import { Trash, fileStatus, stamp } from "./FileInfo";
 import { words, type Origin } from "./learning";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { trackReply, type AdvisorEvent, type AdvisorStream } from "./advisor";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowLeft,
@@ -17,23 +20,25 @@ import {
   Files,
   FolderOpen,
   History,
-  NotebookPen,
   PanelLeft,
   PenLine,
   Plus,
   RefreshCw,
   Search,
+  SelfReviewIcon,
   Settings,
   Sparkles,
   SquareTerminal,
+  StudyKeywordIcon,
   ChartNoAxesCombined,
   Trash2,
   Undo2,
   X,
-} from "lucide-react";
-import { Button, Group, Head, Hint, StudioBrand } from "./ui";
+} from "./icons";
+import { Button, Group, Head, Hint, SaveStatus, StudioBrand } from "./ui";
 import { SettingsPanel, SettingsSidebar, type SettingsPage } from "./Settings";
 import { WindowBar } from "./WindowBar";
+import { loadPanelFolded, savePanelFolded } from "./panelSplit";
 import { Artwork } from "./Artwork";
 import {
   type Citation,
@@ -188,6 +193,10 @@ function DeleteDraftDialog({
 export function initialize(ws: Workspace) {
   const file = ws.documents.find((f) => f.name === "studio.json");
   const journal = file ? loadJournal(file.text) : empty();
+  for (const study of Object.values(journal.studies ?? {})) {
+    if (study.chat)
+      study.chat = study.chat.map((turn) => linkFeedback(turn, study.versions));
+  }
   const drafts = ws.documents
     .filter((f) => f.name.endsWith(".md"))
     .map(parseDraft)
@@ -219,10 +228,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         setStatus,
       ),
   );
-  const [closed, setClosed] = useState(false),
+  const [closed, setClosed] = useState(() => loadPanelFolded("sidebar") ?? false),
     [reveal, setReveal] = useState(false),
     [just, setJust] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
+  const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Draft | null>(null);
   const [trash, setTrash] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement | null>(null);
@@ -328,6 +338,10 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
   function back() {
     change(history.current.pop() || { view: "home" });
   }
+  function toggleSidebar() {
+    setClosed(!closed);
+    savePanelFolded(!closed, "sidebar");
+  }
   function openSettings(trigger: HTMLButtonElement) {
     settingsTrigger.current = trigger;
     setSettings("profile");
@@ -365,7 +379,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     const rest = journal.pins.filter((x) => promptKey(x) !== promptKey(p));
     update({ pins: rest.length === journal.pins.length ? [p, ...rest] : rest });
   }
-  function writeDraft(d: Draft, position?: Study["position"]) {
+  function writeDraft(d: Draft, edit?: (prior: Study) => Study) {
     queue.put(d.id + ".md", draftText(d));
     setDrafts((old) => [d, ...old.filter((x) => x.id !== d.id)]);
     const studies = state.current.studies;
@@ -374,14 +388,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       {
         lastDraft: d.id,
         writing: true,
-        ...(position
-          ? {
-              studies: {
-                ...studies,
-                [d.id]: { ...prior, finishedAt: undefined, position },
-              },
-            }
-          : {}),
+        ...(edit ? { studies: { ...studies, [d.id]: edit(prior) } } : {}),
       },
       "원고 작성",
     );
@@ -438,7 +445,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     );
   }
   const requests = useRef(new Map<string, string>());
-  const [streams, setStreams] = useState<Record<string, string>>({});
+  const [streams, setStreams] = useState<Record<string, AdvisorStream>>({});
   const currentRequest = active
     ? requests.current.get(
         active.id +
@@ -451,13 +458,22 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     question: string,
     inline?: Citation,
     reviewVersion?: number,
+    feedback = false,
   ) {
     const id = draft.id;
     const study = state.current.studies?.[id] ?? initialStudy;
     const thread = inline ? uid() : (study.activeThread ?? mainThread);
     const key = id + "/" + thread;
     if (!question.trim() || requests.current.has(key)) return;
+    const attached = feedback
+      ? feedbackRequest(draft, study.versions)
+      : undefined;
+    if (feedback && (!attached || study.quote || inline || reviewVersion))
+      return;
     const request = uid();
+    const tracker = trackReply(performance.now());
+    const initial = tracker.snapshot();
+    setStreams((prev) => ({ ...prev, [request]: initial }));
     const history = chatHistory(threadTurns(study, thread));
     const citations = inline
       ? [inline]
@@ -465,12 +481,15 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     requests.current.set(key, request);
     saveStudy(draft, {
       ...switchThread(study, thread),
+      ...(attached && { versions: attached.versions }),
       chat: [
         ...(study.chat ?? []),
         {
           id: request,
           thread,
           reviewVersion,
+          feedbackVersion: attached?.number,
+          feedbackLines: attached && pendingLines(attached.manuscript.body),
           question,
           citations,
           sourceTurn: citations.find((c) => c.sourceTurn)?.sourceTurn,
@@ -482,17 +501,20 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     });
     let result;
     try {
-      const stream = new Channel<string>();
-      stream.onmessage = (delta) => {
-        if (requests.current.get(key) === request)
-          setStreams((prev) => ({
-            ...prev,
-            [request]: (prev[request] ?? "") + delta,
-          }));
+      if (attached && !(await queue.flush()))
+        throw new Error(
+          "원고를 저장하지 못해 전송하지 않았어요. 저장 후 다시 시도하세요.",
+        );
+      const stream = new Channel<AdvisorEvent>();
+      stream.onmessage = (event) => {
+        if (requests.current.get(key) !== request) return;
+        const next = tracker.receive(event, performance.now());
+        setStreams((prev) => ({ ...prev, [request]: next }));
       };
       const answer = await invoke<string>("ask_codex", {
         stream,
         review: !!reviewVersion,
+        manuscript: attached?.manuscript,
         request,
         question,
         history,
@@ -501,6 +523,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     } catch (e) {
       result = { error: String(e) };
     }
+    const timing = tracker.finish(performance.now(), !!result.answer);
     invalidateLimits();
     requests.current.delete(key);
     setStreams((prev) => {
@@ -518,7 +541,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         [id]: {
           ...prior,
           chat: prior.chat.map((t) =>
-            t.id === request ? { ...t, ...result } : t,
+            t.id === request
+              ? linkFeedback({ ...t, ...result, timing }, prior.versions)
+              : t,
           ),
         },
       },
@@ -691,6 +716,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       }
       if (mod && key === "k") {
         e.preventDefault();
+        // Revealing search should not change the saved sidebar preference.
         setClosed(false);
         requestAnimationFrame(() => {
           search.current?.focus();
@@ -699,7 +725,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       }
       if (mod && key === "b" && view !== "edit") {
         e.preventDefault();
-        setClosed((x) => !x);
+        toggleSidebar();
       }
       if (e.key === "Escape") {
         if (view === "search" || document.activeElement === search.current) {
@@ -992,8 +1018,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       <Button
         size="icon"
         aria-label="사이드바 전환"
+        aria-expanded={!closed}
         title="사이드바 전환"
-        onClick={() => setClosed(!closed)}
+        onClick={toggleSidebar}
       >
         <PanelLeft />
       </Button>
@@ -1008,9 +1035,10 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       </button>
       <ChevronRight className="crumb" />
       <b>{labels[view]}</b>
-      <small role="status" className={fails ? "red" : ""}>
-        {fails ? "저장 실패" : status}
-      </small>
+      <SaveStatus status={status} />
+      {view === "edit" && active && (
+        <div className="panelSlot" ref={setPanelSlot} />
+      )}
     </>
   );
   const study = view === "notes" || view === "read" || view === "related";
@@ -1071,12 +1099,12 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               className={study ? "selected" : ""}
               onClick={() => go("notes")}
             >
-              <BookOpen />
+              <StudyKeywordIcon />
               학습 키워드
             </button>
             <Group
               name="혼자 복습"
-              icon={<History />}
+              icon={<SelfReviewIcon />}
               active={
                 view === "recall" || view === "marks" || view === "history"
               }
@@ -1120,7 +1148,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           workspaceTools
         )}
       </WindowBar>
-      <div className="sheet">
+      <div
+        className={
+          view === "edit" && !settings ? "sheet writingSheet" : "sheet"
+        }
+      >
         {fails && (
           <div className="notice red" role="alert">
             {status}
@@ -1186,15 +1218,19 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             {view === "edit" && active && (
               <Editor
                 key={id}
+                panelSlot={panelSlot}
                 draft={active}
                 request={currentRequest}
                 askAI={(question, inline, version) =>
                   void askAI(active, question, inline, version)
                 }
+                feedback={(question) =>
+                  void askAI(active, question, undefined, undefined, true)
+                }
                 study={journal.studies?.[active.id] ?? initialStudy}
                 saveStudy={(patch) => saveStudy(active, patch)}
                 onFinish={() => go("home")}
-                partial={streams[currentRequest ?? ""] ?? ""}
+                stream={streams[currentRequest ?? ""]}
                 knownTags={words(
                   drafts.flatMap((d) => d.blog?.topics ?? "").join(","),
                 )}
@@ -1369,7 +1405,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                         learn(note.title, note.body || note.tags.join(" · "))
                       }
                     >
-                      <NotebookPen />이 주제로 쓰기
+                      <PenLine />이 주제로 쓰기
                     </Button>
                   </div>
                   <h1>{note.title}</h1>

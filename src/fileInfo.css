@@ -3,10 +3,10 @@
   width: min(440px, 90vw);
   max-height: 80vh;
   border: 1px solid var(--line);
-  box-shadow: 0 12px 48px var(--shadow);
+  box-shadow: var(--dialog-shadow);
   background: var(--bg);
   color: var(--ink);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
   font-size: 14px;
   overflow-wrap: anywhere;
 }

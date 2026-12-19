@@ -1,0 +1,120 @@
+/* Repeat the aliases at the preview boundary so local overrides also update
+   derived properties. Surrounding Playground controls use the root values. */
+:root,
+.studioPreview {
+  --panel: light-dark(#f7f7f7, #1d1e21);
+  --bg: light-dark(#ffffff, #17181b);
+  --hover: light-dark(#ebebed, #2b2d31);
+  --line: light-dark(#e0e1e3, #3a3c41);
+  --ink: light-dark(#222429, #edeef1);
+  --sub: light-dark(#62656e, #b2b5bd);
+  --quiet: var(--sub);
+  --selection-bg: light-dark(#e2e8f0, #334155);
+  --selection-fg: light-dark(#1e293b, #ffffff);
+  --accent: light-dark(#475569, #cbd5e1);
+  --brand-wordmark: var(--accent);
+  --action-primary-bg: var(--accent);
+  --action-primary-fg: light-dark(#ffffff, #1e293b);
+  --action-hover: light-dark(#3d4b5f, #dce3ec);
+  --action-pressed: light-dark(#334155, #b1bfd1);
+  --field-hover: light-dark(#9099a6, #818c9c);
+  --focus-ring: light-dark(#64748b, #94a3b8);
+  --success: light-dark(#406749, #98cca2);
+  --warning: light-dark(#806318, #e3c975);
+  --error: light-dark(#a13d50, #ffa0ad);
+  --error-bg: light-dark(#f9f3f5, #2e262a);
+  --soft: var(--selection-bg);
+  --tint: color-mix(in srgb, var(--hover) 62%, var(--bg));
+  --rule: color-mix(in srgb, var(--line) 84%, var(--sub));
+  --shadow: light-dark(#1e293b1f, #00000052);
+  --menu-shadow: 0 4px 12px var(--shadow);
+  --dialog-shadow: 0 8px 24px var(--shadow);
+
+  --font-ui: Pretendard, system-ui, sans-serif;
+  --ui-size: 14px;
+  --ui-line: 20px;
+  --ui-weight: 500;
+  --label-size: 12px;
+  --body-size: 16px;
+  --body-line: 24px;
+  --body-weight: 400;
+  --tracking: -0.01em;
+  --heading-tracking: -0.02em;
+  --h1-size: 28px;
+  --h1-weight: 700;
+  --h1-line: 36px;
+  --h1-before: 32px;
+  --h1-after: 12px;
+  --h2-size: 24px;
+  --h2-weight: 650;
+  --h2-line: 32px;
+  --h2-before: 24px;
+  --h2-after: 8px;
+  --h3-size: 20px;
+  --h3-weight: 600;
+  --h3-line: 28px;
+  --h3-before: 20px;
+  --h3-after: 8px;
+  --h4-size: 16px;
+  --h4-weight: 600;
+  --h4-line: 24px;
+  --h4-before: 16px;
+  --h4-after: 4px;
+  --quote-size: 19px;
+  --quote-line: 32px;
+  --quote-gap: 16px;
+  --code-line: 20px;
+  --paragraph-gap: 8px;
+  --list-gap: 4px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --panel-gap: var(--space-2);
+  --control-height: 36px;
+  --control-small: 32px;
+  --radius-small: 6px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --icon-size: 16px;
+  --icon-stroke: 1.75;
+  --titlebar-height: 54px;
+  color: var(--ink);
+  background: var(--panel);
+  font: var(--ui-size) / var(--ui-line) var(--font-ui);
+  letter-spacing: var(--tracking);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Live Markdown and rendered Markdown share the same heading scale. */
+:is(.paper .mdH1, .prose h1) {
+  --heading-size: var(--h1-size);
+  --heading-weight: var(--h1-weight);
+  --heading-line: var(--h1-line);
+  --before: var(--h1-before);
+  --after: var(--h1-after);
+}
+:is(.paper .mdH2, .prose h2) {
+  --heading-size: var(--h2-size);
+  --heading-weight: var(--h2-weight);
+  --heading-line: var(--h2-line);
+  --before: var(--h2-before);
+  --after: var(--h2-after);
+}
+:is(.paper .mdH3, .prose h3) {
+  --heading-size: var(--h3-size);
+  --heading-weight: var(--h3-weight);
+  --heading-line: var(--h3-line);
+  --before: var(--h3-before);
+  --after: var(--h3-after);
+}
+:is(.paper .mdH4, .prose h4) {
+  --heading-size: var(--h4-size);
+  --heading-weight: var(--h4-weight);
+  --heading-line: var(--h4-line);
+  --before: var(--h4-before);
+  --after: var(--h4-after);
+}

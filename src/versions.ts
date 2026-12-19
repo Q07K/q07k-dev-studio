@@ -8,6 +8,23 @@ import {
 
 type Content = Pick<Draft, "title" | "body">;
 
+export const feedbackLimit = 16000;
+export const feedbackQuestion = "지금까지 쓴 글을 읽고 피드백해 줘.";
+
+export function feedbackRequest(draft: Content, versions: NoteVersion[] = []) {
+  const { title, body } = draft;
+  if (!body.trim() || title.length + body.length > feedbackLimit) return;
+  const next = canRecord(draft, versions.at(-1))
+    ? [...versions, snapshot(draft, "원고 피드백")]
+    : versions;
+  return {
+    versions: next,
+    number: next.length,
+    // Only the text, never the version memo, sources, or publication settings.
+    manuscript: { title, body },
+  };
+}
+
 export function canRecord(draft: Content, last?: NoteVersion) {
   return (
     !!draft.body.trim() &&

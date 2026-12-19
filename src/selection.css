@@ -4,11 +4,9 @@
   max-width: calc(100vw - 16px);
   color: var(--ink);
   background: var(--bg);
-  border: 1px solid light-dark(#16120e1c, #ffffff29);
-  border-radius: 14px;
-  box-shadow:
-    0 2px 5px #2115080a,
-    0 6px 24px light-dark(#24150515, #0005);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  box-shadow: var(--menu-shadow);
   font-size: 14px;
   line-height: 1.5;
   user-select: none;
@@ -136,15 +134,15 @@
   padding: 3px;
 }
 ::highlight(studio-quote) {
-  background: light-dark(#d9e5fe, #425b91);
+  background: var(--selection-bg);
   color: var(--ink);
 }
 .cm-content ::selection,
 .cm-content::selection,
 .chat .prose ::selection {
-  background: light-dark(#d9e5fe, #425b91);
+  background: var(--selection-bg);
 }
 .paper .cm-editor .cm-selectionBackground,
 .paper .cm-editor.cm-focused .cm-selectionBackground {
-  background: light-dark(#d9e5fe, #425b91);
+  background: var(--selection-bg);
 }

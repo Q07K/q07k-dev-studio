@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, Gauge, RefreshCw } from "lucide-react";
+import { CircleAlert, Gauge, LoaderCircle, RefreshCw } from "./icons";
 import { Button, Hint } from "./ui";
-import { planName, rows, summary } from "./codexUsage";
+import {
+  planName,
+  quotaArc,
+  quotaRings,
+  ringWidth,
+  rows,
+  summary,
+} from "./codexUsage";
 import { checkIfDue, refreshLimits, useLimits } from "./limitsStore";
 import "./codexLimits.css";
 
@@ -12,6 +19,55 @@ const localTime = new Intl.DateTimeFormat("ko-KR", {
   minute: "2-digit",
   hourCycle: "h23",
 });
+function QuotaDial({ rings }: { rings: ReturnType<typeof quotaRings> }) {
+  return (
+    <svg
+      className="quotaDial"
+      viewBox="0 0 100 100"
+      fill="none"
+      aria-hidden="true"
+    >
+      {rings.map(({ ring, remaining }) => {
+        const r = ring === "outer" ? 42 : 23;
+        const arc = quotaArc(r, remaining);
+        return (
+          <g key={ring} data-ring={ring} strokeWidth={ringWidth}>
+            <circle cx={50} cy={50} r={r} stroke="var(--quota-track)" />
+            {arc.kind === "dot" ? (
+              <circle
+                cx={arc.cx}
+                cy={arc.cy}
+                r={arc.r}
+                fill="var(--quota-color)"
+              />
+            ) : (
+              arc.kind !== "empty" && (
+                <circle
+                  cx={50}
+                  cy={50}
+                  r={r}
+                  stroke="var(--quota-color)"
+                  strokeLinecap="round"
+                  strokeDasharray={
+                    arc.kind === "arc"
+                      ? arc.length + " " + 2 * Math.PI * r
+                      : undefined
+                  }
+                  transform={
+                    arc.kind === "arc"
+                      ? "rotate(" + arc.start + " 50 50)"
+                      : undefined
+                  }
+                />
+              )
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function CodexLimits({ compact = false }: { compact?: boolean }) {
   const { data, checked, loading, error } = useLimits();
   const root = useRef<HTMLDivElement>(null);
@@ -31,6 +87,16 @@ export function CodexLimits({ compact = false }: { compact?: boolean }) {
   }, [open]);
   const all = data ? rows(data) : [];
   const now = Date.now();
+  const rings = compact && data ? quotaRings(data, now) : [];
+  const status = data
+    ? summary(data, now)
+    : error
+      ? "한도 확인 불가"
+      : "한도 확인 중";
+  const unavailable =
+    error ||
+    data?.allowed === false ||
+    all.some((r) => r.bucket === "codex" && r.reset !== null && r.reset <= now);
   return (
     <div
       ref={root}
@@ -48,22 +114,22 @@ export function CodexLimits({ compact = false }: { compact?: boolean }) {
           ref={button}
           className="quotaToggle"
           aria-expanded={open}
-          title="Codex 사용 한도"
+          aria-label={"Codex 사용 한도 · " + status}
+          title={"Codex 사용 한도 · " + status}
           onClick={() => {
             setOpen(!open);
             if (!open) checkIfDue();
           }}
         >
-          <Gauge />
-          Codex
-          <span>
-            {data
-              ? summary(data, now)
-              : error
-                ? "한도 확인 불가"
-                : "한도 확인 중…"}
-          </span>
-          <ChevronUp />
+          {rings.length ? (
+            <QuotaDial rings={rings} />
+          ) : unavailable ? (
+            <CircleAlert className="quotaLow" />
+          ) : loading ? (
+            <LoaderCircle className="motion-safe:animate-spin" />
+          ) : (
+            <Gauge />
+          )}
         </button>
       )}
       {(!compact || open) && (
@@ -99,7 +165,11 @@ export function CodexLimits({ compact = false }: { compact?: boolean }) {
           {all.map((r, index) => {
             const expired = r.reset !== null && r.reset <= now;
             return (
-              <div className="quotaPeriod" key={r.id}>
+              <div
+                className="quotaPeriod"
+                key={r.id}
+                data-ring={compact ? r.ring : undefined}
+              >
                 {r.bucket !== all[index - 1]?.bucket &&
                   (r.bucket !== "codex" || all.at(-1)?.bucket !== "codex") && (
                     <strong>{r.name}</strong>

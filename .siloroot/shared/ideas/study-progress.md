@@ -1,8 +1,8 @@
 ---
 type: idea
-status: 아이디어
+status: 진행 중
 created: 2026-12-12
-related: [shared/ideas/study-dialogue.md, shared/ideas/study-schedule.md, shared/decisions/learning-habit.md]
+related: [shared/ideas/study-dialogue.md, shared/ideas/study-schedule.md, shared/decisions/learning-habit.md, shared/requirements/study-progress.md]
 ---
 
 # 공부한 양과 주제별 설명 능력의 변화 확인하기
@@ -33,3 +33,5 @@ related: [shared/ideas/study-dialogue.md, shared/ideas/study-schedule.md, shared
 - 검증 전은 오답 집계에서 제외. 같은 날 힌트를 받고 다시 맞힌 기록과 다른 날 혼자 답한 기록 구분
 - 주제별 결과에 성공 횟수와 시도 횟수를 함께 표시. 기록이 적으면 개별 답변을 우선 표시
 - 차트에서 해당 질문과 근거를 열고 다시 공부할 항목을 일정에 추가
+
+- 2026-12-15에 착수한 범위는 `shared/requirements/study-progress.md`에 기록함

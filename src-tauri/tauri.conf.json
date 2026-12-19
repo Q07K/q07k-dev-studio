@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Q07K.dev Studio",
-  "version": "0.9.5",
+  "version": "0.12.18",
   "identifier": "dev.q07k.techstudio",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Q07K.dev Studio",
+        "visible": false,
         "decorations": false,
         "width": 1240,
         "height": 860,

@@ -1,48 +1,56 @@
 import { FlowIndex, PassagePins } from "./QuestionFlow";
-import { NoteMenu } from "./NoteMenu";
+import { trackPassages, undoBlockMoves } from "./passageTracking";
+import { feedbackParts, feedbackPins } from "./feedback";
+import { createPortal } from "react-dom";
+import {
+  PanelDivider,
+  WritingControls,
+  ToolView,
+  type WritingTool,
+} from "./WritingPanel";
 import { SelectionMenu } from "./SelectionMenu";
+import { showTitleAtStart } from "./editorViewport";
+import { loadPanelFolded, savePanelFolded } from "./panelSplit";
 import { imagePreview } from "./imagePreview";
 import {
   Research,
   Paths,
   Metadata,
+  Panel as ToolPanel,
   type WorkspaceActions,
   type Split,
 } from "./Panels";
 import { slashRange, type Origin } from "./learning";
 import { BlockTools, moveBy, type MenuTarget } from "./BlockTools";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import CodeMirror, {
   type ReactCodeMirrorRef,
   EditorView,
   Decoration,
 } from "@uiw/react-codemirror";
-import { liveMarkdown, activeFormat, toggleInline } from "./liveMarkdown";
+import { liveMarkdown, toggleInline } from "./liveMarkdown";
 import "./liveMarkdown.css";
 import { Chat } from "./Chat";
 import { VersionPanel } from "./VersionPanel";
 import { FileInfo } from "./FileInfo";
 import {
-  BookOpen,
-  Italic,
-  Strikethrough,
-  Ellipsis,
-  Bold,
+  StudyHistoryIcon,
+  PanelRight,
   Heading2,
-  Code2,
+  CodeXml,
   List,
   Quote,
   Undo2,
   Redo2,
   Trash2,
   ImagePlus,
-  NotebookPen,
-  MessageCircleQuestion,
-  GitBranch,
-  History,
+  PassageMemoIcon,
+  LearningFlowIcon,
   FileClock,
+  ArrowRight,
+  X,
   Check,
-} from "lucide-react";
+} from "./icons";
 import { undo, redo } from "@codemirror/commands";
 import type { Draft } from "./model";
 import { Button } from "./ui";
@@ -53,6 +61,7 @@ import {
   citationPosition,
   questionFlow,
   switchThread,
+  threadTurns,
   mainThread,
   type Citation,
   type ChatTurn,
@@ -67,12 +76,13 @@ import {
 } from "./study";
 
 export function Editor({
+  panelSlot,
   draft,
   workspace,
   inquiry,
   showVersions,
   branch,
-  partial,
+  stream,
   knownTags,
   update,
   onDelete,
@@ -82,15 +92,17 @@ export function Editor({
   onFinish,
   request,
   askAI,
+  feedback,
 }: {
+  panelSlot: HTMLDivElement | null;
   draft: Draft;
   workspace: WorkspaceActions;
   inquiry?: string;
   showVersions?: boolean;
   branch: (item: Omit<Origin, "time" | "parent">, later?: boolean) => void;
-  partial: string;
+  stream?: import("./advisor").AdvisorStream;
   knownTags: string[];
-  update: (d: Draft, position?: Study["position"]) => void;
+  update: (d: Draft, edit?: (prior: Study) => Study) => void;
   onDelete?: () => void;
   flush: () => Promise<boolean>;
   study: Study;
@@ -98,23 +110,29 @@ export function Editor({
   onFinish: () => void;
   request?: string;
   askAI: (question: string, branch?: Citation, version?: number) => void;
+  feedback: (question: string) => void;
 }) {
   const [tool, setTool] = useState<"images" | "publish" | null>(null);
   const [art, setArt] = useState({ scene: "", thumbnail: false });
-  const [version, setVersion] = useState<number>();
-  const [aux, setAux] = useState<
-    "paths" | "metadata" | "research" | "versions" | null
-  >(null);
-  const [url, setUrl] = useState("");
-  const [split, setSplit] = useState<Split>();
-  const [record, setRecord] = useState(false);
-  const [menu, setMenu] = useState<MenuTarget>();
-  const [cursor, setCursor] = useState(0);
-  const [pending, setPending] = useState("");
-  const cm = useRef<ReactCodeMirrorRef>(null);
-  const [panel, setPanel] = useState<Panel | "chat" | null>(() =>
-    window.innerWidth >= 970 ? "chat" : null,
+  const [version, setVersion] = useState<{ number: number; key: string }>();
+  const startsInPaths = !!(study.origin && !draft.body && !study.chat?.length);
+  const [activeTool, setActiveTool] = useState<WritingTool>(
+    startsInPaths ? "paths" : "chat",
   );
+  const [folded, setFolded] = useState(
+    () => loadPanelFolded() ?? (!startsInPaths && window.innerWidth < 970),
+  );
+  const [source, setSource] = useState<{ url: string; key: string }>();
+  const [path, setPath] = useState<{
+    split?: Split;
+    record?: boolean;
+    key?: string;
+  }>({});
+  const [menu, setMenu] = useState<MenuTarget>();
+  const [initial] = useState(() => resumeAt(draft.body, study.position));
+  const [cursor, setCursor] = useState(initial);
+  const cm = useRef<ReactCodeMirrorRef>(null);
+  const [panel, setPanel] = useState<Panel>("list");
   function selectedText() {
     const state = cm.current?.view?.state;
     if (!state) return "";
@@ -127,18 +145,62 @@ export function Editor({
     () => questionFlow(draft.body, study.chat),
     [draft.body, study.chat],
   );
-  const [target, setTarget] = useState<{ id: string; key: string }>();
+  const [target, setTarget] = useState<{
+    id: string;
+    key: string;
+    part?: number;
+  }>();
+  const toggleLabel = folded ? "오른쪽 패널 열기" : "오른쪽 패널 접기";
+  const selectTool = useCallback((next: WritingTool) => {
+    setActiveTool(next);
+    setFolded(false);
+    setMenu(undefined);
+    setHint("");
+  }, []);
+  function fold() {
+    setFolded(true);
+    setMenu(undefined);
+    requestAnimationFrame(() => cm.current?.view?.focus());
+  }
+  function togglePanel() {
+    // Opening a passage or returning to the text is only a temporary change.
+    savePanelFolded(!folded);
+    if (folded) setFolded(false);
+    else fold();
+  }
+  const [returnTo, setReturnTo] = useState<{ id: string; part: number }>();
+  const feedbackTurn = threadTurns(study).findLast(
+    (t) => t.feedbackVersion && t.answer,
+  );
+  const pins = useMemo(
+    () => feedbackPins(feedbackTurn, draft.body),
+    [feedbackTurn, draft.body],
+  );
+  const origin =
+    returnTo && threadTurns(study).find((t) => t.id === returnTo.id);
+  const sourceLink = useCallback(
+    (url: string) => {
+      setSource({ url, key: crypto.randomUUID() });
+      selectTool("research");
+    },
+    [selectTool],
+  );
+  function showPaths(split?: Split, record = false) {
+    setPath(split || record ? { split, record, key: crypto.randomUUID() } : {});
+    selectTool("paths");
+  }
   const [selectedGroup, selectGroup] = useState<string>();
-  function openTurn(turn: ChatTurn) {
+  function openTurn(turn: ChatTurn, part?: number) {
+    setReturnTo(undefined);
     saveStudy(switchThread(study, turn.thread ?? mainThread));
     openPanel("chat");
-    setTarget({ id: turn.id, key: crypto.randomUUID() });
+    setTarget({ id: turn.id, key: crypto.randomUUID(), part });
     selectGroup(undefined);
   }
   function reveal(group: Pick<FlowGroup, "at" | "text">) {
     if (group.at < 0) return;
     const paper = cm.current?.view?.dom;
-    if (paper && getComputedStyle(paper).visibility === "hidden") show(null);
+    if (paper && getComputedStyle(paper).visibility === "hidden") fold();
     requestAnimationFrame(() => {
       const view = cm.current?.view;
       if (!view) return;
@@ -173,8 +235,11 @@ export function Editor({
     branchReasons,
   };
   const [hint, setHint] = useState("");
-  const initial = useRef(resumeAt(draft.body, study.position));
   function openPanel(p: Panel | "chat" | null) {
+    if (p === null) {
+      fold();
+      return;
+    }
     if (
       p !== "new" &&
       study.pending &&
@@ -182,11 +247,12 @@ export function Editor({
       !study.pending.reason
     )
       saveStudy({ pending: undefined });
-    setTarget(undefined);
-    setPanel(p);
-    setHint("");
-    if (p) {
-      setAux(null);
+    if (p === "chat") {
+      setTarget(undefined);
+      selectTool("chat");
+    } else {
+      setPanel(p);
+      selectTool("study");
     }
   }
   function ask(parent?: Inquiry) {
@@ -235,13 +301,24 @@ export function Editor({
       }).range(at, at + q.source.text.length),
     ];
   });
+  for (const pin of pins) {
+    marks.push(
+      Decoration.mark({
+        class:
+          origin?.id === feedbackTurn?.id && returnTo?.part === pin.part
+            ? "feedbackMark current"
+            : "feedbackMark",
+      }).range(pin.at, pin.at + pin.text.length),
+    );
+  }
   for (const group of groups) {
     if (group.at < 0) continue;
     marks.push(
       Decoration.mark({
         class:
           group.key === selectedGroup ||
-          (panel === "chat" &&
+          (!folded &&
+            activeTool === "chat" &&
             target &&
             group.items.some(
               ({ turn }) =>
@@ -256,6 +333,8 @@ export function Editor({
   }
   const extensions = [
     ...liveMarkdown,
+    showTitleAtStart,
+    undoBlockMoves,
     imagePreview(draft.id),
     EditorView.decorations.of(Decoration.set(marks, true)),
     EditorView.domEventHandlers({
@@ -275,7 +354,7 @@ export function Editor({
         }
         const url = link?.sourceUrl;
         if (url && (event.ctrlKey || event.metaKey)) {
-          show("research", undefined, false, url);
+          sourceLink(url);
           return true;
         }
         const id = (event.target as HTMLElement).closest<HTMLElement>(
@@ -288,11 +367,11 @@ export function Editor({
     }),
   ];
   const restoreOnOpen = !!study.position;
-  const patch = (v: Partial<Draft>, cursor?: Study["position"]) =>
-    update({ ...draft, ...v, time: Date.now() }, cursor);
+  const patch = (v: Partial<Draft>, edit?: (prior: Study) => Study) =>
+    update({ ...draft, ...v, time: Date.now() }, edit);
   useEffect(() => {
     if (showVersions) {
-      show("versions");
+      selectTool("versions");
       return;
     }
     const turn = inquiry && study.chat?.find((t) => t.id === inquiry);
@@ -304,24 +383,13 @@ export function Editor({
       openPanel({ id: inquiry });
       return;
     }
-    if (study.origin && !draft.body && !study.chat?.length) {
-      show("paths");
-      return;
-    }
+    if (startsInPaths && !folded) return;
     if (!draft.body && !draft.title && !study.goal) {
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) cm.current?.view?.focus();
       });
     }
   }, []);
-  function show(next: typeof aux, item?: Split, growth = false, link = "") {
-    setPanel(null);
-    setAux(next);
-    setSplit(item);
-    setRecord(growth);
-    setUrl(link);
-    setMenu(undefined);
-  }
   function picture(scene = "", thumbnail = false) {
     setArt({ scene, thumbnail });
     setTool("images");
@@ -336,20 +404,24 @@ export function Editor({
       scrollIntoView: true,
     });
     setTool(null);
-    requestAnimationFrame(() => v.focus());
+    if (getComputedStyle(v.dom).visibility === "hidden") fold();
+    else requestAnimationFrame(() => v.focus());
   }
   function wrap(a: string, b: string) {
     const v = cm.current?.view;
     if (!v) return;
+    if (getComputedStyle(v.dom).visibility === "hidden") fold();
     if (a === b) {
       v.dispatch(toggleInline(v.state, a));
       v.focus();
       return;
     }
     const { from, to } = v.state.selection.main;
-    const text = v.state.sliceDoc(from, to);
     v.dispatch({
-      changes: { from, to, insert: a + text + b },
+      changes: [
+        { from, insert: a },
+        { from: to, insert: b },
+      ],
       selection: { anchor: from + a.length, head: to + a.length },
     });
     v.focus();
@@ -359,6 +431,21 @@ export function Editor({
       className="editor"
       onKeyDownCapture={(e) => {
         const v = cm.current?.view;
+        // CodeMirror can match Ctrl+z first if the keyboard reports a lowercase z with Shift.
+        if (
+          v?.hasFocus &&
+          e.ctrlKey &&
+          e.shiftKey &&
+          !e.altKey &&
+          !e.metaKey &&
+          !e.nativeEvent.isComposing &&
+          e.code === "KeyZ"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          redo(v);
+          return;
+        }
         if (
           v?.hasFocus &&
           (e.ctrlKey || e.metaKey) &&
@@ -423,8 +510,8 @@ export function Editor({
                   ?.focus(),
               );
             } else if (action === "image") picture(text);
-            else if (action === "split") show("paths", { question: text });
-            else show("paths", undefined, true);
+            else if (action === "split") showPaths({ question: text });
+            else showPaths(undefined, true);
           }}
         />
       )}
@@ -460,349 +547,351 @@ export function Editor({
           insert={insert}
         />
       )}
-      <div className="noteBar">
-        <div className="inlineTools" role="group" aria-label="글자 서식">
-          {(
-            [
-              [Bold, "굵게", "**"],
-              [Italic, "기울임", "*"],
-              [Strikethrough, "취소선", "~~"],
-              [Code2, "인라인 코드", "`"],
-            ] as const
-          ).map(([Icon, label, mark]) => (
-            <Button
-              key={label}
-              size="icon"
-              title={label}
-              aria-label={label}
-              aria-pressed={pending === mark}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => wrap(mark, mark)}
-            >
-              <Icon />
-            </Button>
-          ))}
-        </div>
-        <div className="ml-auto" />
-        <Button
-          size="sm"
-          aria-label="노트 버전"
-          title="지금 쓴 내용 남기기 · 이전 버전과 비교"
-          aria-pressed={aux === "versions"}
-          onClick={() => {
-            setVersion(undefined);
-            show(aux === "versions" ? null : "versions");
-          }}
-        >
-          <History />
-          버전{study.versions?.length ? " " + study.versions.length : ""}
-        </Button>
-        <Button
-          size="icon"
-          title="참고 자료"
-          aria-label="참고 자료"
-          aria-pressed={aux === "research"}
-          onClick={() => show(aux === "research" ? null : "research")}
-        >
-          <BookOpen />
-        </Button>
-        <Button
-          size="sm"
-          aria-pressed={panel === "chat"}
-          onClick={() => openPanel(panel === "chat" ? null : "chat")}
-        >
-          <MessageCircleQuestion />
-          Advisor
-        </Button>
-        <Button
-          size="sm"
-          aria-pressed={aux === "metadata"}
-          onClick={() => show(aux === "metadata" ? null : "metadata")}
-        >
-          발행 준비
-        </Button>
-        <NoteMenu label="노트 메뉴" icon side="right" trigger={<Ellipsis />}>
-          <div className="formats">
-            {(
-              [
-                [Heading2, "소제목", "## ", ""],
-                [List, "목록", "- ", ""],
-                [Quote, "인용", "> ", ""],
-                [Code2, "코드", "\u0060\u0060\u0060\n", "\n\u0060\u0060\u0060"],
-              ] as const
-            ).map(([Icon, title, a, b]) => (
-              <Button
-                key={title}
-                size="icon"
-                aria-label={title}
-                title={title}
-                onClick={() => wrap(a, b)}
-              >
-                <Icon />
-              </Button>
-            ))}
-            <Button
-              size="icon"
-              aria-label="실행 취소"
-              onClick={() => cm.current?.view && undo(cm.current.view)}
-            >
-              <Undo2 />
-            </Button>
-            <Button
-              size="icon"
-              aria-label="다시 실행"
-              onClick={() => cm.current?.view && redo(cm.current.view)}
-            >
-              <Redo2 />
-            </Button>
-            <small>{draft.body.length.toLocaleString()}자</small>
-          </div>
-
-          <Button size="sm" onClick={() => picture(selectedText())}>
-            <ImagePlus />
-            본문 이미지
-          </Button>
-          <Button size="sm" onClick={() => ask()}>
-            <NotebookPen />
-            {study.pending ? "쓰던 메모" : "구절 메모"}
-          </Button>
-          <Button size="sm" onClick={() => openPanel("list")}>
-            <BookOpen />
-            탐구 기록 {study.questions.length || ""}
-          </Button>
-          <Button size="sm" onClick={() => show("paths")}>
-            <GitBranch />
-            학습 흐름
-          </Button>
-          <Button size="sm" disabled={!onDelete} onClick={() => setInfo(true)}>
-            <FileClock />
-            파일 정보
-          </Button>
+      {panelSlot &&
+        createPortal(
           <Button
-            size="sm"
-            disabled={!onDelete}
-            onClick={() => {
-              const at = cm.current?.view?.state.selection.main.head ?? 0;
-              saveStudy({ position: position(draft.body, at) });
-              setSummary(true);
-            }}
+            className="panelToggle"
+            size="icon"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!folded}
+            onClick={togglePanel}
           >
-            <Check />
-            오늘은 여기까지
-          </Button>
-          {onDelete && (
-            <Button size="sm" className="deleteDraft" onClick={onDelete}>
-              <Trash2 />
-              원고 삭제
-            </Button>
-          )}
-        </NoteMenu>
-      </div>
-      {hint && (
-        <small role="status" className="studyHelp">
-          {hint}
-        </small>
-      )}
-      <div className={panel || aux ? "editGrid exploring" : "editGrid"}>
-        <div className="paper">
-          <input
-            className="titleField"
-            placeholder="노트 제목"
-            aria-label="원고 제목"
-            value={draft.title}
-            onChange={(e) => patch({ title: e.target.value })}
-          />
-          <div className="cmWrap">
-            {!tool && !summary && (
-              <PassagePins
-                {...flowProps}
-                cm={cm}
-                selected={selectedGroup}
-                select={selectGroup}
-              />
-            )}
-            {!tool && !summary && (
-              <BlockTools
-                cm={cm}
-                body={draft.body}
-                cursor={cursor}
-                menu={menu}
-                setMenu={setMenu}
-                image={() => picture()}
-              />
-            )}
-            <CodeMirror
-              ref={cm}
-              value={draft.body}
-              height="100%"
-              theme="none"
-              placeholder="/ 로 블록 추가"
-              extensions={extensions}
-              selection={{ anchor: initial.current }}
-              onCreateEditor={(v) => {
-                if (restoreOnOpen)
-                  requestAnimationFrame(() => {
-                    if (!v.dom.isConnected) return;
-                    v.dispatch({
-                      effects: EditorView.scrollIntoView(initial.current, {
-                        y: "center",
-                      }),
-                    });
-                    if (document.activeElement === document.body) v.focus();
-                  });
-              }}
-              onUpdate={(vu) => {
-                setPending(activeFormat(vu.state));
-                if (vu.selectionSet || vu.docChanged) {
-                  const { from, to } = vu.state.selection.main;
+            <PanelRight />
+          </Button>,
+          panelSlot,
+        )}
+      <WritingControls.Provider value={{ select: selectTool }}>
+        <div className={folded ? "editGrid" : "editGrid exploring"}>
+          <div className="manuscript" id="manuscript">
+            <div className="noteScroll">
+              <div className="paper">
+                {hint && (
+                  <small role="status" className="studyHelp">
+                    {hint}
+                  </small>
+                )}
 
-                  const before =
-                    vu.docChanged &&
-                    from === to &&
-                    from > 0 &&
-                    vu.state.sliceDoc(from - 1, from) === "/"
-                      ? vu.state.sliceDoc(0, from)
-                      : "";
-                  const slash = slashRange(before);
-                  if (from === to) setCursor(from);
-                  setMenu(
-                    slash === undefined
-                      ? undefined
-                      : { at: slash, mode: "slash" },
-                  );
-                }
-                if (vu.selectionSet && !vu.docChanged) {
-                  if (!vu.state.selection.main.empty) setHint("");
-                  // A drag can produce dozens of intermediate ranges. Save only cursor moves.
-                  if (draft.body && vu.state.selection.main.empty)
-                    saveStudy({
-                      position: position(
-                        draft.body,
-                        vu.state.selection.main.head,
-                      ),
-                    });
-                }
-              }}
-              basicSetup={{
-                syntaxHighlighting: false,
-                lineNumbers: false,
-                highlightActiveLine: false,
-                foldGutter: false,
-                autocompletion: false,
-                highlightActiveLineGutter: false,
-              }}
-              onChange={(body, vu) => {
-                patch({ body }, position(body, vu.state.selection.main.head));
+                {origin?.answer && returnTo && (
+                  <div className="feedbackReturn">
+                    <button onClick={() => openTurn(origin, returnTo.part)}>
+                      <ArrowRight /> 피드백으로 돌아가기
+                      <span>
+                        {
+                          feedbackParts(origin.answer).parts[returnTo.part]
+                            ?.title
+                        }
+                      </span>
+                    </button>
+                    <Button
+                      size="icon"
+                      aria-label="피드백 복귀 표시 닫기"
+                      onClick={() => setReturnTo(undefined)}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                )}
+                <input
+                  className="titleField"
+                  placeholder="노트 제목"
+                  aria-label="원고 제목"
+                  value={draft.title}
+                  onChange={(e) => patch({ title: e.target.value })}
+                />
+                <div className={pins.length ? "cmWrap withFeedback" : "cmWrap"}>
+                  {!tool && !summary && (
+                    <PassagePins
+                      {...flowProps}
+                      feedback={pins}
+                      onFeedback={(part) =>
+                        feedbackTurn && openTurn(feedbackTurn, part)
+                      }
+                      cm={cm}
+                      selected={selectedGroup}
+                      select={selectGroup}
+                    />
+                  )}
+                  {!tool && !summary && (
+                    <BlockTools
+                      cm={cm}
+                      body={draft.body}
+                      cursor={cursor}
+                      menu={menu}
+                      setMenu={setMenu}
+                      image={() => picture()}
+                    />
+                  )}
+                  <CodeMirror
+                    ref={cm}
+                    value={draft.body}
+                    theme="none"
+                    placeholder="/ 로 블록 추가"
+                    extensions={extensions}
+                    selection={{ anchor: initial }}
+                    onCreateEditor={(v) => {
+                      if (restoreOnOpen)
+                        requestAnimationFrame(() => {
+                          if (!v.dom.isConnected) return;
+                          v.dispatch({
+                            effects: EditorView.scrollIntoView(initial, {
+                              y: "center",
+                            }),
+                          });
+                          if (document.activeElement === document.body)
+                            v.focus();
+                        });
+                    }}
+                    onUpdate={(vu) => {
+                      if (vu.selectionSet || vu.docChanged) {
+                        const { from, to } = vu.state.selection.main;
+
+                        const before =
+                          vu.docChanged &&
+                          from === to &&
+                          from > 0 &&
+                          vu.state.sliceDoc(from - 1, from) === "/"
+                            ? vu.state.sliceDoc(0, from)
+                            : "";
+                        const slash = slashRange(before);
+                        if (from === to) setCursor(from);
+                        setMenu(
+                          slash === undefined
+                            ? undefined
+                            : { at: slash, mode: "slash" },
+                        );
+                      }
+                      if (vu.selectionSet && !vu.docChanged) {
+                        if (!vu.state.selection.main.empty) setHint("");
+                        // A drag can produce dozens of intermediate ranges. Save only cursor moves.
+                        if (draft.body && vu.state.selection.main.empty)
+                          saveStudy({
+                            position: position(
+                              draft.body,
+                              vu.state.selection.main.head,
+                            ),
+                          });
+                      }
+                    }}
+                    basicSetup={{
+                      syntaxHighlighting: false,
+                      lineNumbers: false,
+                      highlightActiveLine: false,
+                      foldGutter: false,
+                      autocompletion: false,
+                      highlightActiveLineGutter: false,
+                    }}
+                    onChange={(body, vu) => {
+                      patch({ body }, (prior) =>
+                        vu.transactions.reduce(trackPassages, prior),
+                      );
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <PanelDivider />
+          {!folded && activeTool === "tools" && (
+            <ToolPanel tool="tools">
+              <div className="formats">
+                {(
+                  [
+                    [Heading2, "소제목", "## ", ""],
+                    [List, "목록", "- ", ""],
+                    [Quote, "인용", "> ", ""],
+                    [
+                      CodeXml,
+                      "코드",
+                      "\u0060\u0060\u0060\n",
+                      "\n\u0060\u0060\u0060",
+                    ],
+                  ] as const
+                ).map(([Icon, title, a, b]) => (
+                  <Button
+                    key={title}
+                    size="icon"
+                    aria-label={title}
+                    title={title}
+                    onClick={() => wrap(a, b)}
+                  >
+                    <Icon />
+                  </Button>
+                ))}
+                <Button
+                  size="icon"
+                  aria-label="실행 취소"
+                  title="실행 취소 (Ctrl+Z)"
+                  onClick={() => cm.current?.view && undo(cm.current.view)}
+                >
+                  <Undo2 />
+                </Button>
+                <Button
+                  size="icon"
+                  aria-label="다시 실행"
+                  title="다시 실행 (Ctrl+Shift+Z 또는 Ctrl+Y)"
+                  onClick={() => cm.current?.view && redo(cm.current.view)}
+                >
+                  <Redo2 />
+                </Button>
+                <small>{draft.body.length.toLocaleString()}자</small>
+              </div>
+
+              <Button size="sm" onClick={() => picture(selectedText())}>
+                <ImagePlus />
+                본문 이미지
+              </Button>
+              <Button size="sm" onClick={() => ask()}>
+                <PassageMemoIcon />
+                {study.pending ? "쓰던 메모" : "구절 메모"}
+              </Button>
+              <Button size="sm" onClick={() => openPanel("list")}>
+                <StudyHistoryIcon />
+                탐구 기록 {study.questions.length || ""}
+              </Button>
+              <Button size="sm" onClick={() => showPaths()}>
+                <LearningFlowIcon />
+                학습 흐름
+              </Button>
+              <Button
+                size="sm"
+                disabled={!onDelete}
+                onClick={() => setInfo(true)}
+              >
+                <FileClock />
+                파일 정보
+              </Button>
+              <Button
+                size="sm"
+                disabled={!onDelete}
+                onClick={() => {
+                  const at = cm.current?.view?.state.selection.main.head ?? 0;
+                  saveStudy({ position: position(draft.body, at) });
+                  setSummary(true);
+                }}
+              >
+                <Check />
+                오늘은 여기까지
+              </Button>
+              {onDelete && (
+                <Button size="sm" className="deleteDraft" onClick={onDelete}>
+                  <Trash2 />
+                  원고 삭제
+                </Button>
+              )}
+            </ToolPanel>
+          )}
+          <ToolView visible={!folded && activeTool === "versions"}>
+            <VersionPanel
+              key={version?.key}
+              draft={draft}
+              study={study}
+              initial={version?.number}
+              flush={flush}
+              save={saveStudy}
+              openTurn={openTurn}
+              review={(question, citation, number) => {
+                askAI(question, citation, number);
+                openPanel("chat");
               }}
             />
-          </div>
+          </ToolView>
+          <ToolView visible={!folded && activeTool === "research"}>
+            <Research
+              key={source?.key}
+              initial={source?.url ?? ""}
+              draft={draft}
+              study={study}
+              save={saveStudy}
+              insert={insert}
+            />
+          </ToolView>
+          <ToolView visible={!folded && activeTool === "paths"}>
+            <Paths
+              key={path.key}
+              draft={draft}
+              study={study}
+              save={saveStudy}
+              close={fold}
+              insert={insert}
+              workspace={workspace}
+              branch={branch}
+              split={path.split}
+              selection={selectedText()}
+              flow={!path.split && !path.record && <FlowIndex {...flowProps} />}
+              focusGrowth={!!path.record}
+            />
+          </ToolView>
+          <ToolView visible={!folded && activeTool === "metadata"}>
+            <Metadata
+              draft={draft}
+              study={study}
+              save={saveStudy}
+              patch={patch}
+              known={knownTags}
+              art={(s) => picture(s, true)}
+              publish={() => setTool("publish")}
+            />
+          </ToolView>
+          <ToolView visible={!folded && activeTool === "chat"}>
+            <Chat
+              key={target?.key}
+              draft={draft}
+              feedback={feedback}
+              targetPart={target?.part}
+              jumpFeedback={(turn, part, quote) => {
+                const at = locate(draft.body, quote);
+                if (at < 0) return;
+                setReturnTo({ id: turn.id, part });
+                reveal({ at, text: quote.text });
+              }}
+              target={target?.id}
+              openVersion={(n) => {
+                setVersion({ number: n, key: crypto.randomUUID() });
+                selectTool("versions");
+              }}
+              flow={() => showPaths()}
+              citationLink={(c) => {
+                if (c.sourceTurn) {
+                  const parent = study.chat?.find((t) => t.id === c.sourceTurn);
+                  return parent ? () => openTurn(parent) : undefined;
+                }
+                const at = citationPosition(draft.body, c);
+                if (at >= 0)
+                  return () =>
+                    reveal({
+                      at,
+                      text: c.text === draft.body.trim() ? "" : c.text,
+                    });
+              }}
+              study={study}
+              save={saveStudy}
+              request={request}
+              ask={askAI}
+              stream={stream}
+              split={showPaths}
+              source={sourceLink}
+            />
+          </ToolView>
+          {!folded && activeTool === "study" && (
+            <StudyPanel
+              toChat={(text) => {
+                saveStudy({
+                  message: [study.message, text].filter(Boolean).join("\n"),
+                });
+                openPanel("chat");
+              }}
+              study={study}
+              body={draft.body}
+              panel={panel}
+              open={openPanel}
+              save={saveStudy}
+              start={ask}
+              jump={jump}
+            />
+          )}
         </div>
-        {aux === "versions" && (
-          <VersionPanel
-            draft={draft}
-            study={study}
-            initial={version}
-            flush={flush}
-            save={saveStudy}
-            close={() => show(null)}
-            openTurn={openTurn}
-            review={(question, citation, number) => {
-              askAI(question, citation, number);
-              openPanel("chat");
-            }}
-          />
-        )}
-        {aux === "research" && (
-          <Research
-            initial={url}
-            draft={draft}
-            study={study}
-            save={saveStudy}
-            close={() => show(null)}
-            insert={insert}
-          />
-        )}
-        {aux === "paths" && (
-          <Paths
-            key={String(record) + (split?.turn ?? split?.question ?? "")}
-            draft={draft}
-            study={study}
-            save={saveStudy}
-            close={() => show(null)}
-            insert={insert}
-            workspace={workspace}
-            branch={branch}
-            split={split}
-            selection={selectedText()}
-            flow={!split && !record && <FlowIndex {...flowProps} />}
-            focusGrowth={record}
-          />
-        )}
-        {aux === "metadata" && (
-          <Metadata
-            draft={draft}
-            study={study}
-            save={saveStudy}
-            close={() => show(null)}
-            patch={patch}
-            known={knownTags}
-            art={(s) => picture(s, true)}
-            publish={() => setTool("publish")}
-          />
-        )}
-        {panel === "chat" && (
-          <Chat
-            key={target?.key}
-            target={target?.id}
-            openVersion={(n) => {
-              setVersion(n);
-              show("versions");
-            }}
-            flow={() => show("paths")}
-            citationLink={(c) => {
-              if (c.sourceTurn) {
-                const parent = study.chat?.find((t) => t.id === c.sourceTurn);
-                return parent ? () => openTurn(parent) : undefined;
-              }
-              const at = citationPosition(draft.body, c);
-              if (at >= 0)
-                return () =>
-                  reveal({
-                    at,
-                    text: c.text === draft.body.trim() ? "" : c.text,
-                  });
-            }}
-            study={study}
-            save={saveStudy}
-            request={request}
-            ask={askAI}
-            partial={partial}
-            split={(s) => show("paths", s)}
-            source={(u) => show("research", undefined, false, u)}
-            close={() => {
-              openPanel(null);
-              cm.current?.view?.focus();
-            }}
-          />
-        )}
-        {panel && panel !== "chat" && (
-          <StudyPanel
-            toChat={(text) => {
-              saveStudy({
-                message: [study.message, text].filter(Boolean).join("\n"),
-              });
-              openPanel("chat");
-            }}
-            study={study}
-            body={draft.body}
-            panel={panel}
-            open={openPanel}
-            save={saveStudy}
-            start={ask}
-            jump={jump}
-          />
-        )}
-      </div>
+      </WritingControls.Provider>
     </div>
   );
 }

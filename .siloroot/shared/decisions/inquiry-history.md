@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-14
-related: [shared/design/studio-responsibilities.md, shared/ideas/topic-reading-paths.md, shared/decisions/note-authorship.md]
+related: [shared/decisions/note-versions.md, shared/design/studio-responsibilities.md, shared/ideas/topic-reading-paths.md, shared/decisions/note-authorship.md, shared/requirements/topic-workspace.md]
 ---
 
 # 원고를 재구성해도 Studio에 실제 탐구 순서를 보존한다
@@ -38,3 +38,5 @@ related: [shared/design/studio-responsibilities.md, shared/ideas/topic-reading-p
 - Studio 역할 설계와 글 구성 원칙에 반영함
 - Windows v0.2에서 직접 남긴 질문과 파생 질문을 원고와 별도로 기록하고 작성 순서대로 표시함
 - 당시 선택한 구절과 연결 이유, 현재 답변을 다시 볼 수 있음. 질문별 답변의 이전 버전과 모든 이동 이력은 수집하지 않음
+- v0.4에서 별도 노트로 나눈 질문과 이유, 직접 남긴 판단과 복귀 시점을 기록함. `shared/requirements/topic-workspace.md`
+- v0.6에서 검토 대화의 출발점과 직접 고친 본문을 버전별로 보존함. `shared/decisions/note-versions.md`

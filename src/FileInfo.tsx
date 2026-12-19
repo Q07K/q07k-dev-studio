@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { X } from "lucide-react";
+import { X } from "./icons";
 import { Button, Hint } from "./ui";
 import { parseDraft, day, type Draft } from "./model";
 import type { Study } from "./study";

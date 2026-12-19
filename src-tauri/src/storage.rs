@@ -556,6 +556,18 @@ pub fn run() {
     use crate::{integrations::*, publishing::*};
     tauri::Builder::default()
         .manage(Chats::default())
+        .manage(crate::advisor::Standby::default())
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                #[cfg(windows)]
+                tauri::WindowEvent::CloseRequested { .. } => crate::window_placement::save(window),
+                tauri::WindowEvent::Destroyed => window.state::<crate::advisor::Standby>().clear(),
+                _ => {}
+            }
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -564,9 +576,15 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let root = app.path().app_local_data_dir()?.join("workspace");
+            let data = app.path().app_local_data_dir()?;
+            let root = data.join("workspace");
             fs::create_dir_all(&root)?;
             app.manage(Storage(root, Mutex::new(())));
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(windows)]
+                crate::window_placement::restore(&window, &data);
+                window.show()?;
+            }
             Ok(())
         })
         .invoke_handler({
@@ -590,6 +608,8 @@ pub fn run() {
                 choose_connection,
                 check_codex,
                 codex_limits,
+                prepare_chat,
+                discard_chat_session,
                 ask_codex,
                 stop_chat,
                 generate_art,

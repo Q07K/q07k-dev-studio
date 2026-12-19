@@ -20,8 +20,8 @@
   line-height: 1.65;
 }
 .versionBox textarea::selection {
-  background: var(--rust);
-  color: white;
+  background: var(--selection-bg);
+  color: var(--selection-fg);
 }
 .versionMemo {
   font-weight: 550;
@@ -76,12 +76,12 @@
   overflow-wrap: anywhere;
 }
 .versionDiff del {
-  background: light-dark(#fceceb, #452726);
-  color: light-dark(#8e3730, #ffc5bc);
+  background: var(--error-bg);
+  color: var(--error);
 }
 .versionDiff ins {
   background: light-dark(#e4f4ea, #19382a);
-  color: light-dark(#1a6043, #a5e6c5);
+  color: var(--success);
 }
 .turn .revisit[aria-pressed="true"] {
   background: var(--soft);

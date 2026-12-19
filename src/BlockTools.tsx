@@ -10,11 +10,12 @@ import {
 import { createPortal } from "react-dom";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import type { EditorView } from "@codemirror/view";
+import { noteViewport } from "./editorViewport";
 import { isolateHistory } from "@codemirror/commands";
 import {
   ArrowDown,
   ArrowUp,
-  Code2,
+  CodeXml,
   GripVertical,
   Heading1,
   Heading2,
@@ -30,7 +31,7 @@ import {
   Search,
   Table2,
   Type,
-} from "lucide-react";
+} from "./icons";
 import {
   applyBlock,
   blockIndex,
@@ -52,7 +53,7 @@ const commands: Command[] = [
   ["task", "할 일 목록", ListChecks, "[ ]"],
   ["quote", "인용", Quote, ">"],
   ["divider", "구분선", Minus, "***"],
-  ["code", "코드 블록", Code2, "```"],
+  ["code", "코드 블록", CodeXml, "```"],
   ["table", "표", Table2, "|"],
   ["image", "이미지 생성 · 가져오기", ImagePlus, ""],
 ];
@@ -84,6 +85,25 @@ type Props = {
 function lineAtY(view: EditorView, y: number) {
   return view.lineBlockAtHeight(Math.max(0, y - view.documentTop));
 }
+// A heading may wrap. Align with its first visual line, including the top inset.
+function firstLine(
+  view: EditorView,
+  line: ReturnType<EditorView["lineBlockAt"]>,
+) {
+  const { node } = view.domAtPos(line.from);
+  const element = (
+    node instanceof Element ? node : node.parentElement
+  )?.closest(".cm-line");
+  const style = element && getComputedStyle(element);
+  const top = view.documentTop + line.top;
+  return {
+    top: top + (style ? parseFloat(style.paddingTop) : 0),
+    height: Math.min(
+      line.height,
+      (style && parseFloat(style.lineHeight)) || view.defaultLineHeight,
+    ),
+  };
+}
 export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const stop = useRef<(() => void) | undefined>(undefined);
@@ -91,6 +111,7 @@ export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
   const [drop, setDrop] = useState<{ top: number; label: string }>();
   useLayoutEffect(() => {
     const wrap = host.current!.parentElement!;
+    const viewport = noteViewport(wrap);
     let frame = 0;
     let y: number | undefined;
     function sync() {
@@ -104,11 +125,8 @@ export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
         y !== undefined && !menu
           ? lineAtY(v, y)
           : v.lineBlockAt(Math.min(menu?.at ?? cursor, v.state.doc.length));
-      const top =
-        v.documentTop +
-        line.top -
-        rect.top +
-        (Math.min(line.height, v.defaultLineHeight) - 24) / 2;
+      const first = firstLine(v, line);
+      const top = first.top - rect.top + (first.height - 24) / 2;
       setSlot((old) =>
         top < -8 || top + 16 > rect.height
           ? undefined
@@ -136,13 +154,13 @@ export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
     if (content) resize.observe(content);
     wrap.addEventListener("pointermove", hover);
     wrap.addEventListener("pointerleave", reset);
-    wrap.addEventListener("scroll", schedule, true);
+    viewport.addEventListener("scroll", schedule);
     schedule();
     return () => {
       resize.disconnect();
       wrap.removeEventListener("pointermove", hover);
       wrap.removeEventListener("pointerleave", reset);
-      wrap.removeEventListener("scroll", schedule, true);
+      viewport.removeEventListener("scroll", schedule);
       cancelAnimationFrame(frame);
     };
   }, [cursor, cm, body, menu, drop === undefined]);
@@ -160,6 +178,7 @@ export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
       startY = e.clientY,
       startX = e.clientX;
     const handle = e.currentTarget;
+    const viewport = noteViewport(wrap);
     handle.setPointerCapture(e.pointerId);
     let target = source,
       frame = 0,
@@ -171,14 +190,14 @@ export function BlockTools({ cm, cursor, body, menu, setMenu, image }: Props) {
     );
     const update = () => {
       cancelAnimationFrame(frame);
-      const rect = wrap.getBoundingClientRect();
-      const speed = y < rect.top + 30 ? -12 : y > rect.bottom - 30 ? 12 : 0;
+      const bounds = viewport.getBoundingClientRect();
+      const speed = y < bounds.top + 30 ? -12 : y > bounds.bottom - 30 ? 12 : 0;
       if (speed) {
-        const old = v.scrollDOM.scrollTop;
-        v.scrollDOM.scrollTop += speed;
-        if (old !== v.scrollDOM.scrollTop)
-          frame = requestAnimationFrame(update);
+        const old = viewport.scrollTop;
+        viewport.scrollTop += speed;
+        if (old !== viewport.scrollTop) frame = requestAnimationFrame(update);
       }
+      const rect = wrap.getBoundingClientRect();
       const line = lineAtY(v, y);
       let index = blocks.findIndex((b) => b.to >= line.from);
       if (index < 0) index = blocks.length;
@@ -336,8 +355,9 @@ function BlockPicker({
     const el = box.current!;
     const rect = view.dom.getBoundingClientRect(),
       line = view.lineBlockAt(menu.at);
-    const y = view.documentTop + line.top,
-      below = y + view.defaultLineHeight + 4;
+    const first = firstLine(view, line);
+    const y = first.top,
+      below = y + first.height + 4;
     const above = y - 62,
       available = innerHeight - below - 8;
     const up = available < 360 && above > available;
@@ -363,12 +383,13 @@ function BlockPicker({
     }
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside, true);
-    view.scrollDOM.addEventListener("scroll", close);
+    const viewport = noteViewport(view.dom);
+    viewport.addEventListener("scroll", close);
     window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("focusin", outside, true);
-      view.scrollDOM.removeEventListener("scroll", close);
+      viewport.removeEventListener("scroll", close);
       window.removeEventListener("resize", close);
     };
   }, [view, close]);

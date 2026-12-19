@@ -2,8 +2,9 @@ import { invalidateLimits } from "./limitsStore";
 import { ArtworkImage } from "./BlogDialog";
 import { useState, type ReactNode } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { BookOpen, GitBranch, Sparkles, X } from "lucide-react";
-import { Button, Hint } from "./ui";
+import { Sparkles } from "./icons";
+import { Button } from "./ui";
+import { PanelHeader, type WritingTool } from "./WritingPanel";
 import type { Study } from "./study";
 import type { Draft, Journal } from "./model";
 import {
@@ -23,37 +24,22 @@ type Props = {
   draft: Draft;
   study: Study;
   save: (p: Partial<Study>) => void;
-  close: () => void;
   insert: (text: string) => void;
 };
 export function Panel({
   privacy,
-  title,
-  close,
+  tool,
   children,
-  icon,
 }: {
-  title: string;
-  close: () => void;
+  tool: WritingTool;
   children: ReactNode;
-  icon: ReactNode;
   privacy?: string;
 }) {
   return (
-    <aside className="studySide aux">
-      <header>
-        {icon}
-        <h3>{title}</h3>
-        {privacy && <Hint lock text={privacy} />}
-        <Button
-          size="icon"
-          className="ml-auto"
-          onClick={close}
-          aria-label="패널 닫기"
-        >
-          <X />
-        </Button>
-      </header>
+    <aside
+      className={tool === "tools" ? "studySide aux noteTools" : "studySide aux"}
+    >
+      <PanelHeader tool={tool} privacy={privacy} />
       <div className="studyScroll">{children}</div>
     </aside>
   );
@@ -61,7 +47,6 @@ export function Panel({
 export function Research({
   study,
   save,
-  close,
   insert,
   initial,
 }: { initial: string } & Props) {
@@ -84,7 +69,7 @@ export function Research({
     }
   }
   return (
-    <Panel title="참고 자료" icon={<BookOpen />} close={close}>
+    <Panel tool="research">
       <input
         className="field"
         placeholder="검색어 또는 https:// 원문 주소"
@@ -213,6 +198,7 @@ export function Paths({
   insert,
   focusGrowth,
 }: Props & {
+  close: () => void;
   workspace: WorkspaceActions;
   branch: (item: Omit<Origin, "time" | "parent">, later?: boolean) => void;
   split?: Split;
@@ -279,10 +265,8 @@ export function Paths({
   );
   return (
     <Panel
-      title="학습 흐름"
+      tool="paths"
       privacy="질문과 판단은 비공개입니다. 본문에 넣은 링크는 공개됩니다."
-      icon={<GitBranch />}
-      close={close}
     >
       {flow}
       {focusGrowth && record}
@@ -464,7 +448,6 @@ export function Metadata({
   draft,
   patch,
   known,
-  close,
   art,
   publish,
 }: Omit<Props, "insert"> & {
@@ -476,7 +459,8 @@ export function Metadata({
   const [response, setResponse] = useState<ReturnType<typeof suggestions>>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const [excerpt, setExcerpt] = useState(draft.body.slice(0, 8000));
+  const [editedExcerpt, setExcerpt] = useState<string>();
+  const excerpt = editedExcerpt ?? draft.body.slice(0, 8000);
   const blog = draft.blog ?? {
     slug: "",
     description: "",
@@ -507,7 +491,7 @@ export function Metadata({
         request: crypto.randomUUID(),
         history: [],
         suggest: true,
-        stream: new Channel<string>(),
+        stream: new Channel<import("./advisor").AdvisorEvent>(),
         question: JSON.stringify({ body: excerpt, tags: known.slice(0, 80) }),
       }).finally(invalidateLimits);
       setResponse(suggestions(raw, known));
@@ -518,7 +502,7 @@ export function Metadata({
     }
   }
   return (
-    <Panel title="발행 준비" icon={<BookOpen />} close={close}>
+    <Panel tool="metadata">
       <small>
         본문 {draft.body.length.toLocaleString()}자 · 소제목{" "}
         {draft.body.match(/^#{2,4} +/gm)?.length ?? 0}개

@@ -1,8 +1,13 @@
 import ReactMarkdown from "react-markdown";
+import { memo } from "react";
 import gfm from "remark-gfm";
+import math from "remark-math";
+import katex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { mathDelimiters } from "./math.ts";
 import { ArtworkImage } from "./BlogDialog";
 
-export function Markdown({
+export const Markdown = memo(function Markdown({
   body,
   id,
   showUrls,
@@ -16,7 +21,22 @@ export function Markdown({
   return (
     <article className="prose">
       <ReactMarkdown
-        remarkPlugins={[gfm]}
+        remarkPlugins={source ? [gfm, math] : [gfm]}
+        rehypePlugins={
+          source
+            ? [
+                [
+                  katex,
+                  {
+                    trust: false,
+                    strict: "ignore",
+                    maxExpand: 500,
+                    maxSize: 10,
+                  },
+                ],
+              ]
+            : []
+        }
         components={{
           a: ({ children, href }) => (
             <span className="link">
@@ -51,8 +71,8 @@ export function Markdown({
             ),
         }}
       >
-        {body}
+        {source ? mathDelimiters(body) : body}
       </ReactMarkdown>
     </article>
   );
-}
+});

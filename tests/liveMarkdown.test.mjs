@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { changeListLevel, orderedLabel } from "../src/listEditing.ts";
 import {
   activeFormat,
@@ -27,6 +28,43 @@ function hidden(state) {
   );
   return parts;
 }
+function blockSpacing(text) {
+  const state = editor(text);
+  const rows = {};
+  renderMarkdown(state).drawing.between(
+    0,
+    state.doc.length,
+    (from, _, decoration) => {
+      if (decoration.spec.class === "mdSpaced")
+        rows[state.doc.lineAt(from).number] = decoration.spec.attributes.style;
+    },
+  );
+  assert.equal(state.doc.toString(), text);
+  return rows;
+}
+test("heading spacing follows document boundaries and preserves manual blank lines", () => {
+  assert.deepEqual(
+    blockSpacing("# 첫 줄\n내용\n## 두 번째\n본문\n\n### 세 번째\n\n#### 끝"),
+    {
+      1: "--block-after:var(--h1-after)",
+      3: "--block-before:var(--h2-before);--block-after:var(--h2-after)",
+    },
+  );
+  assert.deepEqual(blockSpacing("앞 문단\n# 제목\n## 소제목"), {
+    2: "--block-before:var(--h1-before)",
+    3: "--block-before:max(var(--h1-after),var(--h2-before))",
+  });
+});
+test("list rows and multiline quotes have one gap per boundary", () => {
+  assert.deepEqual(
+    blockSpacing("#### 제목\n- 하나\n- 둘\n> 인용\n> 계속\n\n끝"),
+    {
+      1: "--block-after:var(--h4-after)",
+      3: "--block-before:var(--list-gap)",
+      4: "--block-before:var(--quote-gap)",
+    },
+  );
+});
 test("headings and list markers render without changing original Markdown", () => {
   const doc = "## 제목\n- a\n- a\n1. a\n1. b\n- [x] 확인";
   const state = editor(doc);
@@ -39,6 +77,29 @@ test("headings and list markers render without changing original Markdown", () =
     ["- [x] ", "x"],
   ]);
   assert.equal(state.doc.toString(), doc);
+});
+test("reopened notes use measured lines for inline markers and keep multiline links atomic", () => {
+  const state = editor(
+    "# 제목\n- A\n\n> 인용\n\n[링크](\nhttps://example.com)",
+  );
+  const view = { state };
+  const fixed = [],
+    dynamic = [],
+    atomic = [];
+  function collect(set, target) {
+    set.between(0, state.doc.length, (from, to, deco) => {
+      if (deco.point && from < to) target.push(state.sliceDoc(from, to));
+    });
+  }
+  for (const source of state.facet(EditorView.decorations)) {
+    if (typeof source === "function") collect(source(view), dynamic);
+    else collect(source, fixed);
+  }
+  for (const source of state.facet(EditorView.atomicRanges))
+    collect(source(view), atomic);
+  assert.deepEqual(dynamic, ["# ", "- ", "> ", "["]);
+  assert.deepEqual(fixed, ["](\nhttps://example.com)"]);
+  assert.deepEqual(atomic.sort(), [...dynamic, ...fixed].sort());
 });
 function typeAtEnd(state, text, userEvent = "input.type") {
   const from = state.doc.length;
@@ -241,6 +302,24 @@ test("leave decimal numbers, code, prose and pasted documents unchanged", () => 
     typeAtEnd(editor(""), "1.a\n2.b", "input.paste").doc.toString(),
     "1.a\n2.b",
   );
+});
+test("quote rules frame consecutive marked lines once, including blank and nested markers", () => {
+  const state = editor("> 첫 줄\n> \n> > 마지막\n\n> 단독\n>입력 중");
+  const quotes = [];
+  renderMarkdown(state).drawing.between(
+    0,
+    state.doc.length,
+    (from, _, deco) => {
+      if (deco.spec.class?.includes("mdQuote"))
+        quotes.push([state.doc.lineAt(from).number, deco.spec.class]);
+    },
+  );
+  assert.deepEqual(quotes, [
+    [1, "mdQuote mdQuoteFirst"],
+    [2, "mdQuote"],
+    [3, "mdQuote mdQuoteLast"],
+    [5, "mdQuote mdQuoteFirst mdQuoteLast"],
+  ]);
 });
 test("inline markup is hidden in prose and literal inside code fences", () => {
   const state = editor(

@@ -1,20 +1,83 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { ChevronRight, Info, LockKeyhole } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  Info,
+  LockKeyhole,
+  OctagonX,
+  TriangleAlert,
+} from "./icons";
+
+export function SaveStatus({
+  status,
+  warning = false,
+}: {
+  status: string;
+  warning?: boolean;
+}) {
+  const failed = status.startsWith("저장 실패");
+  const state = failed
+    ? "error"
+    : warning
+      ? "warning"
+      : status === "저장됨"
+        ? "success"
+        : "pending";
+  const Icon = failed ? OctagonX : warning ? TriangleAlert : CircleCheck;
+  return (
+    <small className="saveStatus" role="status" data-state={state}>
+      {state !== "pending" && <Icon aria-hidden="true" />}
+      {failed ? "저장 실패" : status}
+    </small>
+  );
+}
 
 export function Hint({ text, lock = false }: { text: string; lock?: boolean }) {
   const Icon = lock ? LockKeyhole : Info;
+  const tip = useRef<HTMLSpanElement>(null);
+  function show(target: HTMLElement) {
+    const el = tip.current;
+    if (!el || el.matches(":popover-open")) return;
+    el.showPopover();
+    const rect = target.getBoundingClientRect();
+    const left = rect.left + (rect.width - el.offsetWidth) / 2;
+    const below = rect.bottom + 8;
+    el.style.left =
+      Math.max(8, Math.min(left, window.innerWidth - el.offsetWidth - 8)) +
+      "px";
+    el.style.top =
+      Math.max(
+        8,
+        below + el.offsetHeight > window.innerHeight - 8
+          ? rect.top - el.offsetHeight - 8
+          : below,
+      ) + "px";
+  }
+  function hide() {
+    tip.current?.hidePopover();
+  }
   return (
     <span
       className="inline-flex align-middle text-[var(--quiet)] cursor-help"
       role="img"
       aria-label={text}
-      title={text}
+      tabIndex={0}
+      onFocus={(e) => show(e.currentTarget)}
+      onBlur={hide}
+      onPointerEnter={(e) => show(e.currentTarget)}
+      onPointerLeave={hide}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") hide();
+      }}
     >
       <Icon className="size-3.5" aria-hidden="true" />
+      <span ref={tip} role="tooltip" className="studioTip" popover="manual">
+        {text}
+      </span>
     </span>
   );
 }
@@ -43,21 +106,21 @@ export function StudioBrand() {
 }
 
 const buttons = cva(
-  "inline-flex items-center justify-center shrink-0 gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-default",
+  "studioButton inline-flex items-center justify-center shrink-0 transition-colors disabled:cursor-default",
   {
     variants: {
       variant: {
-        primary: "bg-[var(--rust)] text-white hover:brightness-95",
-        muted: "bg-[var(--soft)] text-[var(--accent)]",
+        primary: "isPrimary",
+        muted: "isMuted",
         outline:
           "border border-[var(--line)] bg-[var(--bg)] hover:bg-[var(--hover)]",
         ghost:
           "hover:bg-[var(--hover)] text-[var(--sub)] hover:text-[var(--ink)]",
       },
       size: {
-        normal: "px-3.5 min-h-9 text-sm",
-        sm: "px-2.5 min-h-8 text-[13px]",
-        icon: "size-8",
+        normal: "normalButton",
+        sm: "smallButton",
+        icon: "iconButton",
       },
     },
     defaultVariants: { variant: "ghost", size: "normal" },

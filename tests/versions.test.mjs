@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EditorState } from "@codemirror/state";
+import { trackPassages } from "../src/passageTracking.ts";
 import {
   canRecord,
+  feedbackRequest,
+  feedbackLimit,
   snapshot,
   changes,
   reviewRequest,
@@ -22,6 +26,26 @@ const draft = {
   time: 1,
   refs: [],
 };
+
+test("feedback shares only current title and body, keeping private versions local", () => {
+  const saved = [snapshot(draft, "개인 메모")];
+  const first = feedbackRequest({ ...draft, refs: ["private"] }, saved);
+  assert.equal(first.versions, saved);
+  assert.equal(first.number, 1);
+  assert.deepEqual(first.manuscript, { title: draft.title, body: draft.body });
+  const second = feedbackRequest({ ...draft, body: "수정" }, saved);
+  assert.equal(second.number, 2);
+  assert.equal(saved.length, 1);
+  assert.equal(second.versions[1].body, "수정");
+  assert.equal(first.manuscript.body, draft.body);
+});
+
+test("feedback never silently truncates the manuscript", () => {
+  assert.equal(feedbackRequest({ title: "글", body: " " }), undefined);
+  const body = "글".repeat(feedbackLimit - 2);
+  assert.equal(feedbackRequest({ title: "🔍", body }).manuscript.body, body);
+  assert.equal(feedbackRequest({ title: "🔍!", body }), undefined);
+});
 
 test("private versions round trip without changing the draft or public post", () => {
   const prior = snapshot(draft, "  비공개 판단  ");
@@ -47,13 +71,19 @@ test("private versions round trip without changing the draft or public post", ()
   assert.equal(loadJournal(JSON.stringify(empty())).studies, undefined);
 });
 
-test("the review quotes only the selected saved text and finds the passage after a move", () => {
+test("review links require the saved body or a tracked edit", () => {
   const saved = snapshot(draft, "비공개");
   const { citation, question, fits } = reviewRequest(saved, 1, 0, 4);
   assert(fits);
   assert.match(question, /첫 설명/);
   assert.doesNotMatch(question, /비공개|두 번째|학습/);
-  assert.equal(citationPosition("이동\n" + draft.body, citation), 3);
+  assert.equal(citationPosition(draft.body, citation), 0);
+  assert.equal(citationPosition("이동\n" + draft.body, citation), -1);
+  const tr = EditorState.create({ doc: draft.body }).update({
+    changes: { from: 0, insert: "이동\n" },
+  });
+  const tracked = trackPassages({ ...initialStudy, citations: [citation] }, tr);
+  assert.equal(citationPosition(tr.newDoc.toString(), tracked.citations[0]), 3);
   assert.equal(citationPosition("이제 다른 문장", citation), -1);
   assert.equal(citationPosition("첫 설명 첫 설명", citation), -1);
   assert.equal(reviewRequest(saved, 1, 4, 6), undefined);

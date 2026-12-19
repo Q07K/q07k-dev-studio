@@ -13,7 +13,7 @@ import {
   PencilLine,
   Link2,
   Trash2,
-} from "lucide-react";
+} from "./icons";
 import {
   publicationChange,
   publicationResult,

@@ -13,8 +13,8 @@
   pointer-events: auto;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: #537ef5;
+  color: var(--action-primary-fg);
+  background: var(--action-primary-bg);
   font-weight: 700;
   font-size: 11px;
   line-height: 1;
@@ -27,15 +27,15 @@
 }
 .passagePin:hover,
 .passagePin[aria-expanded="true"] {
-  background: #305add;
-  box-shadow: 0 0 0 3px #5983ff38;
+  background: var(--action-pressed);
+  box-shadow: 0 0 0 3px var(--selection-bg);
 }
 .chatPassage {
-  box-shadow: inset 0 -2px #638afa77;
+  box-shadow: inset 0 -2px color-mix(in srgb,var(--accent) 50%,transparent);
 }
 .selectedPassage,
 .chatPassage:hover {
-  background: #739bff40;
+  background: var(--selection-bg);
 }
 .questionPopover {
   position: fixed;
@@ -45,11 +45,9 @@
   overflow: auto;
   background: var(--bg);
   color: var(--ink);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
   border: 1px solid var(--line);
-  box-shadow:
-    0 3px 7px #14182a09,
-    0 9px 28px light-dark(#2115081a, #0006);
+  box-shadow: var(--menu-shadow);
   padding: 15px 16px;
   font-size: 14px;
 }
@@ -115,7 +113,7 @@
   font-size: 13px;
   color: var(--sub);
   padding-left: 10px;
-  border-left: 2px solid #638afa;
+  border-left: 2px solid var(--focus-ring);
   white-space: pre-wrap;
 }
 .flowSource small {
@@ -154,7 +152,7 @@
   color: var(--quiet);
 }
 .flowGroup button:hover {
-  color: light-dark(#345ccc, #9cb5ff);
+  color: var(--accent);
 }
 .flowWhy {
   margin-top: 3px;
@@ -203,7 +201,7 @@
   padding-inline: 14px;
 }
 .turnTarget .bubble {
-  outline: 2px solid #628afb88;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .turnTarget {
@@ -214,7 +212,7 @@
   max-width: 100%;
   text-align: left;
   color: var(--sub);
-  border-left: 2px solid #638afa;
+  border-left: 2px solid var(--focus-ring);
   padding-left: 9px;
   margin: 3px 0 8px;
   line-height: 1.5;

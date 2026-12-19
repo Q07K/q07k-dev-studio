@@ -1,8 +1,8 @@
 ---
 type: idea
-status: 아이디어
+status: 진행 중
 created: 2026-12-13
-related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md]
+related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md, shared/requirements/topic-workspace.md]
 ---
 
 # 한 주제 안에서 공부하며 글 쓰기
@@ -33,3 +33,5 @@ related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md]
 ## 미정 사항
 
 - 한 주제에서 여러 갈래로 뻗은 생각 중 한 편에 담을 내용을 고르는 방식
+
+- 2026-12-15에 착수한 범위는 `shared/requirements/topic-workspace.md`에 기록함

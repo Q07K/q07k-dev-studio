@@ -4,6 +4,9 @@ export type Passage = {
   text: string;
   start: number;
   ambiguous: boolean;
+  // Keep the selection as quoted. Only the verified location moves with edits.
+  // Missing in older journals, null once the original range has been lost.
+  anchor?: { at: number; revision: string } | null;
 };
 export type QuestionInput = {
   parent?: string;
@@ -28,7 +31,12 @@ export type Citation = {
 };
 type ChatDraft = { message?: string; quote?: string; citations?: Citation[] };
 export type ChatTurn = {
+  timing?: import("./advisor").AdvisorTiming;
   reviewVersion?: number;
+  feedbackVersion?: number;
+  feedbackLines?: Passage[];
+  feedbackLinks?: import("./feedback").FeedbackLink[];
+  feedbackDone?: number[];
   revisit?: boolean;
   citations?: Citation[];
   reason?: string;
@@ -136,7 +144,9 @@ export function newThread(study: Study, id: string): Partial<Study> {
 
 export function citePassage(body: string, source: Passage): Citation {
   const text = source.text.trim();
-  const start = source.start + source.text.indexOf(text),
+  const at = locate(body, source);
+  if (at < 0) return { text };
+  const start = at + source.text.indexOf(text),
     end = start + text.length;
   return {
     text,
@@ -159,12 +169,20 @@ export function appendCitation(
 }
 
 export function citationPosition(body: string, c: Citation) {
-  if (c.sourceTurn || !c.text) return -1;
-  if (!c.source) return unique(body, c.text);
-  if (!c.source.ambiguous) return locate(body, c.source);
-  if (!c.before && !c.after) return -1;
-  const at = unique(body, (c.before ?? "") + c.text + (c.after ?? ""));
-  return at < 0 ? -1 : at + (c.before?.length ?? 0);
+  if (c.sourceTurn || !c.text || c.source?.text !== c.text) return -1;
+  if (c.source.anchor !== undefined) return locate(body, c.source);
+  // Pre-tracking citations recorded 36 characters on each side. Check both
+  // sides at the saved offset, never search for a replacement elsewhere.
+  const at = c.source.start,
+    end = at + c.text.length;
+  return Number.isInteger(at) &&
+    at >= 0 &&
+    body.slice(at, end) === c.text &&
+    body.slice(Math.max(0, at - 36), at) === c.before &&
+    body.slice(end, end + 36) === c.after &&
+    unique(body, c.before + c.text + c.after) === at - c.before.length
+    ? at
+    : -1;
 }
 
 export function splitQuote(turn: ChatTurn) {
@@ -233,6 +251,19 @@ export function questionFlow(body: string, chat: ChatTurn[] = []): FlowGroup[] {
   );
 }
 
+// Pasted logs often precede the question. Keep the stored prompt verbatim.
+export function promptPreview(prompt: string) {
+  const fenced = prompt.match(
+    /^```[^`\n]*\n([\s\S]*?)\r?\n```[ \t]*(?:\r?\n|$)/,
+  );
+  const text = fenced ? prompt.slice(fenced[0].length).trim() : prompt;
+  return {
+    excerpt: fenced?.[1],
+    text,
+    title: (text || fenced?.[1] || prompt).trim().split(/\r?\n/, 1)[0],
+  };
+}
+
 export function threadOptions(study: Study) {
   const labels = new Map<string, string>();
   const active = study.activeThread ?? mainThread;
@@ -242,7 +273,7 @@ export function threadOptions(study: Study) {
       labels.get(id) ??
       (t.reviewVersion
         ? "v" + t.reviewVersion + " · " + revisitTitle(t)
-        : t.question.replace(/^(?:> [^\n]*\n)+\n/, "").trim());
+        : promptPreview(splitQuote(t).prompt).title);
     labels.delete(id);
     labels.set(id, title);
   }
@@ -266,13 +297,39 @@ function unique(body: string, text: string) {
   return at >= 0 && body.indexOf(text, at + 1) === -1 ? at : -1;
 }
 
+// Markdown and the private journal are saved separately. Reject stale offsets
+// on reopen even if a copy occupies the exact same coordinates. Compute this
+// checksum only once for all marks rendered against the same body.
+let lastBody: string | undefined, lastRevision: string;
+export function bodyRevision(body: string) {
+  if (body === lastBody) return lastRevision;
+  let a = 0x811c9dc5,
+    b = 5381;
+  for (let i = 0; i < body.length; i++) {
+    const code = body.charCodeAt(i);
+    a = Math.imul(a ^ code, 16777619);
+    b = Math.imul(b, 33) ^ code;
+  }
+  lastBody = body;
+  lastRevision = [body.length, a >>> 0, b >>> 0].join("-");
+  return lastRevision;
+}
+
 export function passage(body: string, from: number, to: number): Passage {
   const text = body.slice(from, to);
-  return { text, start: from, ambiguous: unique(body, text) !== from };
+  return {
+    text,
+    start: from,
+    ambiguous: unique(body, text) !== from,
+    anchor: { at: from, revision: bodyRevision(body) },
+  };
 }
 
 export function locate(body: string, source: Passage) {
-  return source.ambiguous ? -1 : unique(body, source.text);
+  const { anchor, text } = source;
+  if (!anchor || !text || anchor.revision !== bodyRevision(body)) return -1;
+  const { at } = anchor;
+  return Number.isInteger(at) && at >= 0 && body.startsWith(text, at) ? at : -1;
 }
 
 export function position(body: string, at: number): Study["position"] {

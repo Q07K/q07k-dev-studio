@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-13
-related: [shared/decisions/product-brand.md]
+related: [shared/decisions/studio-release.md, shared/decisions/product-brand.md]
 ---
 
 # 작업실과 설정의 메뉴 분리
@@ -34,3 +34,12 @@ related: [shared/decisions/product-brand.md]
 - 2026-12-13 설정에서 연결 정보를 확인할 수 있어 작업실 사이드바에서 SiloRoot 바로가기와 상태 점을 제거함
 - ‘작업실로 돌아가기’와 Esc로 복귀할 때 검색어, 편집 모드와 실행 취소 기록을 유지함
 - 본문 패널의 오른쪽과 아래 여백 8px, 모서리 반경 14px와 그림자를 유지함
+- 설정 사이드바 맨 아래에 현재 Studio 버전을 표시함. `shared/decisions/studio-release.md`
+
+## Windows v0.12.12 작업실 사이드바
+
+- 2026-12-18 사용자가 왼쪽 사이드바의 접힘 상태도 앱 재실행 후 유지하도록 요청함
+- 상단 버튼이나 글쓰기 밖에서 Ctrl+B로 직접 바꾼 상태를 이 PC에 저장함
+- 오른쪽 패널의 접힘 상태와 너비는 별도로 유지함
+- Ctrl+K로 검색을 위해 펼치거나 설정 화면을 오갈 때는 저장한 상태를 바꾸지 않음
+- Windows 실사용판에서 접은 상태와 펼친 상태로 각각 종료한 뒤 다시 실행해 복원을 확인함

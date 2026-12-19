@@ -2,13 +2,16 @@
 type: requirement
 status: 진행 중
 created: 2026-12-12
-related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-purpose.md, shared/decisions/learning-habit.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md, shared/decisions/note-authorship.md, shared/decisions/inquiry-history.md, shared/design/studio-responsibilities.md, shared/ideas/learning-agents.md]
+related: [shared/requirements/draft-info.md, shared/roadmap.md, shared/architecture.md, shared/decisions/studio-purpose.md, shared/decisions/learning-habit.md, shared/design/offline-editor.md, shared/ideas/draft-sync.md, shared/ideas/blog-export.md, shared/decisions/note-authorship.md, shared/decisions/inquiry-history.md, shared/design/studio-responsibilities.md, shared/ideas/learning-agents.md, shared/requirements/study-keywords.md, shared/requirements/editor-tools.md]
 ---
 
 # Tech Studio · 공부한 질문을 다시 풀어 기술 글로 쓰는 작업실
 
 - `shared/roadmap.md`의 첫 데스크톱 앱에 대한 요구사항
 - 예전에 공부한 질문 하나를 다시 꺼내 자기 말로 답하고, 원문을 대조하며 블로그 초안 한 편을 완성하는 것이 목표
+
+- v0.4부터 외부 공부 노트는 `shared/requirements/study-keywords.md`에 따라 키워드와 맥락만 표시함
+- 작성 중 선택과 블록 도구는 `shared/requirements/editor-tools.md`에서 다룸
 
 ## 문제
 
@@ -105,7 +108,9 @@ related: [shared/roadmap.md, shared/architecture.md, shared/decisions/studio-pur
 
 ## 결과
 
-- 중복 문구 중 원래 구절만 바뀌면 다른 문장으로 연결되는 사례를 `shared/issues/passage-reassigned.md`에 기록함
+- 원고 작업 시각과 상태, 삭제한 원고의 정보는 `shared/requirements/draft-info.md`에 기록함
+
+- 2026-12-16 원래 구절을 수정해도 복사본에 메모와 질문이 연결되지 않도록 수정함. 재열기 결과는 `shared/issues/passage-reassigned.md`에 기록함
 
 - 2026-12-15 첫 집필 중 질문을 등록해도 답을 얻지 못해 중단함. v0.3에서 홈과 질문 흐름을 변경한 범위는 `shared/requirements/study-dialogue.md`에 기록함
 

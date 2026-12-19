@@ -33,12 +33,6 @@
   color: var(--ink);
   background: var(--hover);
 }
-.blockTools svg,
-.blockPicker svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.8;
-}
 .blockGrip {
   cursor: grab;
   touch-action: none;
@@ -78,11 +72,9 @@
   color: var(--ink);
   font-size: 14px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--line);
-  box-shadow:
-    0 8px 28px var(--shadow),
-    0 2px 4px var(--shadow);
+  box-shadow: var(--menu-shadow);
 }
 .blockPicker label,
 .blockPicker button {
@@ -91,7 +83,7 @@
   gap: 10px;
   padding: 7px 10px;
   width: 100%;
-  min-height: 35px;
+  min-height: var(--control-height);
 }
 .blockPicker label {
   border-bottom: 1px solid var(--line);
