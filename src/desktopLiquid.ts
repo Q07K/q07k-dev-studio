@@ -106,7 +106,7 @@ export type DesktopMotion = ReturnType<typeof desktopMotion>;
 
 // Native clipping is also the input mask. Tile only occupied cells during
 // free flight instead of intercepting the whole desktop until the drop lands.
-function inkRegions(
+export function inkRegions(
   ctx: CanvasRenderingContext2D,
   box: Rect,
   scale: number,

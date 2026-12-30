@@ -37,6 +37,32 @@ html.advisor-host,
 .da-grip:active {
   cursor: grabbing;
 }
+.da-orb[data-unread="dot"]::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  top: 7%;
+  right: 7%;
+  width: 14px;
+  height: 14px;
+  background: #63efba;
+  border: 2px solid white;
+  box-shadow: 0 1px 3px #0004;
+}
+.da-unread-label {
+  color: var(--ink);
+  margin-right: 6px;
+}
+.da-unread-label::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #28b883;
+  margin-right: 4px;
+}
 .da-fan {
   position: absolute;
   width: 0;
@@ -108,6 +134,7 @@ html.advisor-host,
 }
 .da-panel {
   position: absolute;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -127,6 +154,19 @@ html.advisor-host,
 .da-panel header {
   border-bottom: 1px solid var(--line);
   min-height: 54px;
+  cursor: grab;
+  touch-action: none;
+}
+.da-panel header:active {
+  cursor: grabbing;
+}
+.da-panel-handle {
+  margin-left: auto;
+  width: 24px;
+  height: 12px;
+  opacity: 0.6;
+  background: radial-gradient(circle, var(--sub) 1.2px, transparent 1.4px) 0 0 /
+    6px 6px;
 }
 .da-panel header strong {
   font-size: 16px;

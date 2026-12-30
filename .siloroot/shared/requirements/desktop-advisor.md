@@ -2,7 +2,7 @@
 type: requirement
 status: 완료
 created: 2026-12-30
-related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.md, shared/decisions/studio-window.md, shared/issues/advisor-workspace-startup.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/desktop-advisor-qa.md, shared/design/advisor-liquid-bezel.md, shared/issues/advisor-widget-stream.md]
+related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.md, shared/decisions/studio-window.md, shared/issues/advisor-workspace-startup.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/desktop-advisor-qa.md, shared/design/advisor-liquid-bezel.md, shared/issues/advisor-widget-stream.md, shared/design/advisor-window-movement.md]
 ---
 
 # Studio 창을 닫아도 화면 가장자리에서 Advisor 사용하기
@@ -29,6 +29,10 @@ related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.m
 | 양방향 대화 검증 | `shared/plans/desktop-advisor-qa.md` |
 
 ## 결과
+
+- v0.26.2에서 채팅, 메모, 검색 창의 제목 영역을 끌면 위젯은 제자리에 두고 창만 옮김. 창을 다시 열면 마지막 위치로 복원함. `shared/design/advisor-window-movement.md`의 A안을 적용함.
+- 위젯에서 보낸 질문의 답변이 창을 닫은 뒤 완료되면 C안의 ‘새 답변’ 알림을 표시함. 양옆 손잡이는 세로쓰기, 위아래 손잡이와 분리한 원은 가로쓰기를 사용함.
+- 알림은 위젯에서 해당 대화를 열면 사라지며 앱을 종료하면 초기화됨. 모의 검사 범위는 `shared/plans/desktop-advisor-qa.md`에 기록함.
 
 - v0.26.1부터 위젯에서 질문을 보내면 말풍선과 답변이 차례로 나타남. 창 밖을 누르면 채팅창이 닫히고 손잡이로 다시 열면 작성 중인 다음 질문과 대화가 이어짐. `shared/issues/advisor-widget-stream.md`에 기록함.
 

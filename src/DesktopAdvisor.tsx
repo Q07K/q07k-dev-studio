@@ -52,6 +52,7 @@ import {
   type DesktopPose,
   type DesktopMotion,
 } from "./desktopLiquid";
+import { paintReplyNotice, useReplyNotice } from "./replyNotice";
 import "./desktopAdvisor.css";
 
 const channel = new BroadcastChannel(desktopChannel);
@@ -97,6 +98,15 @@ const menuItems = [
 ] as const;
 type Mode = (typeof menuItems)[number][0] | "chat" | "read";
 const preference = "desktop-advisor-position";
+const panelPreference = "desktop-advisor-panel-position";
+function loadPanelPosition(): Point | undefined {
+  try {
+    const p = JSON.parse(localStorage.getItem(panelPreference) ?? "null");
+    if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) return p;
+  } catch {
+    // Fall back to opening next to the grip.
+  }
+}
 type Drag = {
   start: Point;
   origin: Point;
@@ -117,6 +127,9 @@ function selection(start: Point, end: Point): Rect {
 }
 function targetOf(item?: DesktopRecord): Target | undefined {
   return item && { id: item.id, thread: item.thread, library: item.library };
+}
+function sameThread(a: DesktopRecord, b?: DesktopRecord) {
+  return a.id === b?.id && a.thread === b.thread;
 }
 function preview(file: File) {
   return createImageBitmap(file).then((bitmap) => {
@@ -155,6 +168,11 @@ export function DesktopAdvisor() {
     [shown, show] = useState(false);
   const [items, setItems] = useState<DesktopRecord[]>([]),
     [record, setRecord] = useState<DesktopRecord>();
+  // Keep only thread previews, newest first. The full reply lives in Studio.
+  const [unread, setUnread] = useState<DesktopRecord[]>([]);
+  const latestUnread = unread[0];
+  const hasUnread = !!latestUnread;
+  const currentUnread = unread.some((item) => sameThread(item, record));
   const [term, setTerm] = useState(""),
     [memo, setMemo] = useState(""),
     [draft, setDraft] = useState("");
@@ -178,6 +196,9 @@ export function DesktopAdvisor() {
     panel = useRef<HTMLElement>(null),
     list = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
+  const [panelPosition, setPanelPosition] = useState(loadPanelPosition);
+  const panelDrag = useRef<{ pointer: number; offset: Point } | null>(null);
+  const [draggingPanel, setDraggingPanel] = useState(false);
   const edge = pose?.state.edge ?? spot.edge;
   const { x, y } = pose?.state.grip ?? locate(spot, w, h);
   const positions = buttons(edge);
@@ -185,9 +206,60 @@ export function DesktopAdvisor() {
   const panelTop = 40;
   const pw = Math.min(398, w - 24),
     ph = Math.min(556, h - panelTop - 12);
-  const left = clamp(x < w / 2 ? x + 42 : x - pw - 42, 12, w - pw - 12),
-    top = clamp(y - ph / 2, panelTop, h - ph - 12);
+  function constrain(px: number, py: number) {
+    return {
+      x: clamp(px, 12, w - pw - 12),
+      y: clamp(py, panelTop, h - ph - 12),
+    };
+  }
+  const { x: left, y: top } = constrain(
+    panelPosition?.x ?? (x < w / 2 ? x + 42 : x - pw - 42),
+    panelPosition?.y ?? y - ph / 2,
+  );
+  function startPanelDrag(e: PointerEvent<HTMLElement>) {
+    if (
+      e.button !== 0 ||
+      !e.isPrimary ||
+      panelDrag.current ||
+      (e.target as Element).closest("button")
+    )
+      return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    panelDrag.current = {
+      pointer: e.pointerId,
+      offset: { x: e.clientX - left, y: e.clientY - top },
+    };
+  }
+  function movePanel(e: PointerEvent<HTMLElement>) {
+    const run = panelDrag.current;
+    if (!run || run.pointer !== e.pointerId) return;
+    const next = constrain(e.clientX - run.offset.x, e.clientY - run.offset.y);
+    if (next.x === left && next.y === top) return;
+    setDraggingPanel(true);
+    setPanelPosition(next);
+  }
+  function endPanelDrag() {
+    panelDrag.current = null;
+    setDraggingPanel(false);
+  }
+  useEffect(() => {
+    if (draggingPanel) return;
+    if (panelPosition)
+      localStorage.setItem(panelPreference, JSON.stringify(panelPosition));
+    else localStorage.removeItem(panelPreference);
+  }, [panelPosition, draggingPanel]);
   const visible = shown && !capturing;
+  useLayoutEffect(() => {
+    if (
+      !visible ||
+      !record?.turns ||
+      !currentUnread ||
+      (mode !== "chat" && mode !== "peer")
+    )
+      return;
+    setUnread((prev) => prev.filter((item) => !sameThread(item, record)));
+  }, [visible, mode, record, currentUnread]);
   useEffect(() => {
     const input = upload.current;
     if (!input) return;
@@ -207,6 +279,7 @@ export function DesktopAdvisor() {
     setHover(-1);
   }
   function dismiss() {
+    endPanelDrag();
     resumeChat.current = false;
     collapse();
     show(false);
@@ -215,6 +288,7 @@ export function DesktopAdvisor() {
     setCut(undefined);
   }
   function hideChat() {
+    endPanelDrag();
     collapse();
     resumeChat.current = true;
     show(false);
@@ -258,6 +332,7 @@ export function DesktopAdvisor() {
       cancelDrag();
       dismiss();
       setSpot(home);
+      setPanelPosition(undefined);
     });
     return () => {
       cancelAnimationFrame(frame.current);
@@ -279,11 +354,13 @@ export function DesktopAdvisor() {
       dismiss();
     }
     function resize() {
+      endPanelDrag();
       cancelDrag();
       setSize([innerWidth, innerHeight]);
     }
     function blur() {
       if (pickingFile.current) return;
+      endPanelDrag();
       collapse();
       if (drag.current) cancelDrag();
       if (visible && (mode === "chat" || mode === "peer")) hideChat();
@@ -310,7 +387,9 @@ export function DesktopAdvisor() {
     };
   }, [capturing, visible, mode]);
 
-  const g = gripBounds(x, y, edge, w, h);
+  const replyNotice = useReplyNotice(hasUnread, edge, x, y);
+  const notice = !pose && !capturing ? replyNotice : undefined;
+  const g = notice?.box ?? gripBounds(x, y, edge, w, h);
   if (edge >= 0 && pose?.state.mode === "settle") {
     const depth = 6 + 48 * Math.max(0, 1 - pose.state.clock / 0.19);
     if (edge === 0) g[2] = depth;
@@ -322,23 +401,19 @@ export function DesktopAdvisor() {
   const ratio = devicePixelRatio;
   const surface = useRef<HTMLCanvasElement>(null);
   const raster = useMemo(
-    () => (capturing || pose ? null : gripRaster(x, y, edge, ratio)),
-    [x, y, edge, ratio, pose, capturing],
+    () => (capturing || pose || notice ? null : gripRaster(x, y, edge, ratio)),
+    [x, y, edge, ratio, pose, capturing, notice],
   );
   useLayoutEffect(() => {
-    if (raster)
-      surface.current
-        ?.getContext("2d")
-        ?.putImageData(
-          new ImageData(raster.data, raster.width, raster.height),
-          0,
-          0,
-        );
+    const ctx = surface.current?.getContext("2d");
+    if (!raster || !ctx) return;
+    const { data, width, height } = raster;
+    ctx.putImageData(new ImageData(data, width, height), 0, 0);
   }, [raster]);
   const rects: Rect[] =
-    capturing || moving
+    capturing || moving || draggingPanel
       ? [[0, 0, w, h]]
-      : folded
+      : folded || (notice && !expanded)
         ? []
         : [expanded ? mask(x, y, edge, true) : g];
   if (visible) rects.push([left - 4, top - 4, left + pw + 4, top + ph + 4]);
@@ -362,14 +437,27 @@ export function DesktopAdvisor() {
   useLayoutEffect(() => {
     if (!ready) return;
     const regions: Rect[] = JSON.parse(signature);
-    const ink = pose
-      ? paintDesktopMotion(pose, layers.current, ratio, moving).map((r) =>
-          physical(r, ratio),
-        )
-      : [];
+    const ink = (
+      pose
+        ? paintDesktopMotion(pose, layers.current, ratio, moving)
+        : notice && surface.current
+          ? paintReplyNotice(surface.current, notice, ratio)
+          : []
+    ).map((r) => physical(r, ratio));
     // Windows can apply its clip a frame ahead of WebView composition.
     // Leave room for the last image too, especially during a fast throw.
     if (pose && !moving) regions.push(...ink, ...priorInk.current);
+    if (notice && !expanded && !draggingPanel) {
+      // A keyboard toggle can move the notice to another edge in one frame.
+      // Don't keep a click target behind at the old location.
+      const [l, t, r, b] = physical(notice.box, ratio);
+      regions.push(
+        ...ink,
+        ...priorInk.current.filter(
+          ([x1, y1, x2, y2]) => x1 < r && y1 < b && x2 > l && y2 > t,
+        ),
+      );
+    }
     priorInk.current = ink;
     const key = JSON.stringify(regions);
     if (lastShape.current === key) return;
@@ -378,7 +466,7 @@ export function DesktopAdvisor() {
       if (lastShape.current === key) lastShape.current = "";
       fail(e);
     });
-  }, [signature, ready, pose, moving, ratio]);
+  }, [signature, ready, pose, moving, ratio, notice, expanded, draggingPanel]);
   useEffect(() => {
     if (!visible && !capturing) return;
     void invoke("advisor_focus")
@@ -559,6 +647,18 @@ export function DesktopAdvisor() {
       dismiss();
       return;
     }
+    if (
+      latestUnread &&
+      !busy &&
+      !shown &&
+      (next === "chat" || (next === "peer" && latestUnread.peer)) &&
+      (sameThread(latestUnread, record) || (!draft && !image))
+    ) {
+      resumeChat.current = false;
+      if (!sameThread(latestUnread, record)) void read(latestUnread);
+      show(true);
+      return;
+    }
     if (resumeChat.current && (next === "chat" || next === mode)) {
       resumeChat.current = false;
       show(true);
@@ -673,7 +773,17 @@ export function DesktopAdvisor() {
       if (note) {
         setMemo("");
         setMode("read");
-      } else if (result.turns?.at(-1)?.error) restoreInput();
+      } else {
+        const reply = result.turns?.find((turn) => turn.id === request);
+        if (reply?.error) restoreInput();
+        else if (reply?.answer?.trim() && !list.current) {
+          // The panel may have closed or reopened since the request began.
+          setUnread((prev) => [
+            { ...result, turns: undefined },
+            ...prev.filter((item) => !sameThread(item, result)),
+          ]);
+        }
+      }
     } catch (e) {
       restoreInput();
       fail(e);
@@ -799,6 +909,19 @@ export function DesktopAdvisor() {
               style={{ left: l, top: t, width: r - l, height: b - t }}
             />
           ))}
+          {notice && (
+            <canvas
+              className="da-shape da-notice"
+              ref={surface}
+              aria-hidden="true"
+              style={{
+                left: g[0],
+                top: g[1],
+                width: g[2] - g[0],
+                height: g[3] - g[1],
+              }}
+            />
+          )}
           {raster && (
             <canvas
               ref={surface}
@@ -817,7 +940,12 @@ export function DesktopAdvisor() {
           <button
             ref={grip}
             className="da-grip"
-            aria-label="Advisor 새 질문"
+            data-unread={
+              hasUnread && !pose ? (edge < 0 ? "pill" : "edge") : undefined
+            }
+            aria-label={
+              hasUnread && !visible ? "Advisor 새 답변 보기" : "Advisor 새 질문"
+            }
             aria-expanded={expanded}
             style={{
               left: g[0],
@@ -877,6 +1005,9 @@ export function DesktopAdvisor() {
                   type="button"
                   aria-label={label}
                   className="da-orb"
+                  data-unread={
+                    id === "history" && hasUnread ? "dot" : undefined
+                  }
                   style={
                     {
                       "--dx": dx + "px",
@@ -936,7 +1067,17 @@ export function DesktopAdvisor() {
           style={{ top, left, width: pw, height: ph }}
           aria-label={title}
         >
-          <header>
+          <header
+            onPointerDown={startPanelDrag}
+            onPointerMove={movePanel}
+            onPointerUp={(e) => {
+              if (panelDrag.current?.pointer !== e.pointerId) return;
+              movePanel(e);
+              endPanelDrag();
+            }}
+            onPointerCancel={endPanelDrag}
+            onLostPointerCapture={endPanelDrag}
+          >
             {record && !busy ? (
               <button
                 aria-label="목록으로"
@@ -948,6 +1089,7 @@ export function DesktopAdvisor() {
               <Sparkles />
             )}
             <strong>{title}</strong>
+            <span className="da-panel-handle" aria-hidden="true" />
             <button
               className="da-studio"
               onClick={() =>
@@ -982,6 +1124,9 @@ export function DesktopAdvisor() {
                     onClick={() => void read(item)}
                   >
                     <small>
+                      {unread.some((entry) => sameThread(entry, item)) && (
+                        <strong className="da-unread-label">새 답변</strong>
+                      )}
                       {item.thread
                         ? item.peer
                           ? "동료"

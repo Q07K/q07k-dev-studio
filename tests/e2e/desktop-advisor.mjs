@@ -204,6 +204,32 @@ const wait = async (loc, text, timeout = 3500) =>
 const finish = async (text, error = false) =>
   m.evaluate(([t, e]) => qa.finish(t, e), [text, error]);
 const grip = a.locator(".da-grip");
+const panel = a.locator(".da-panel");
+async function dragPanel(left, top) {
+  const before = await grip.boundingBox();
+  const position = await a.evaluate(() =>
+    localStorage.getItem("desktop-advisor-position"),
+  );
+  const start = await panel.boundingBox();
+  await a.mouse.move(start.x + 180, start.y + 24);
+  await a.mouse.down();
+  await a.mouse.move(left + 180, top + 24, { steps: 6 });
+  await a.mouse.up();
+  assert.deepEqual(await grip.boundingBox(), before);
+  assert.equal(
+    await a.evaluate(() => localStorage.getItem("desktop-advisor-position")),
+    position,
+  );
+  const end = await panel.boundingBox();
+  assert.equal(end.x, Math.max(12, Math.min(left, 1360 - end.width - 12)));
+  assert.equal(end.y, Math.max(40, Math.min(top, 860 - end.height - 12)));
+  assert.ok(
+    await a.evaluate(() =>
+      qa.rects.every(([l, t, r, b]) => r - l < 1600 || b - t < 1000),
+    ),
+  );
+  return end;
+}
 const foldedTop = () =>
   a.waitForFunction(
     () =>
@@ -686,6 +712,46 @@ try {
       await a.waitForFunction(() => !!qa.rects);
     },
   );
+  await check(
+    "13a move chat independently, clamp and restore after reload",
+    async () => {
+      await grip.press("Enter");
+      await a.locator("textarea").fill("moving text");
+      await dragPanel(1030, 420);
+      await dragPanel(0, 0);
+      const end = await dragPanel(460, 164);
+      assert.equal(await a.locator("textarea").inputValue(), "moving text");
+      await btn(a, "닫기").click();
+      // Start the notification checks on a known horizontal bezel, after
+      // the earlier simulated taskbar change and reset have settled.
+      await a.evaluate(() =>
+        localStorage.setItem(
+          "desktop-advisor-position",
+          JSON.stringify({ edge: 2, x: 0.5, y: 0 }),
+        ),
+      );
+      await a.reload();
+      await foldedTop();
+      await grip.press("Enter");
+      await panel.waitFor();
+      assert.deepEqual(await panel.boundingBox(), end);
+      await btn(a, "닫기").click();
+    },
+  );
+  await check(
+    "13b memo, search and history use the same movable panel",
+    async () => {
+      await menu("빠른 메모");
+      await a.locator("textarea").fill("memo move");
+      const moved = await dragPanel(132, 140);
+      await a.locator("textarea").fill("");
+      await menu("내 기록 찾기");
+      assert.deepEqual(await panel.boundingBox(), moved);
+      await dragPanel(348, 175);
+      await menu("대화 이어가기");
+      await dragPanel(410, 124);
+    },
+  );
   await open();
   await a.locator("textarea").fill("draft-keep");
   await sendMain("new-from-studio");
@@ -788,6 +854,7 @@ try {
   await check("02 retry arrives both ways", async () => {
     await wait(status(a), "retry-ok");
     await wait(status(m), "retry-ok");
+    assert.equal(await grip.getAttribute("data-unread"), null);
     assert.equal((await answers()).filter((x) => x === "retry-ok").length, 1);
   });
   await check("10 restored after re-opening panel", async () => {
@@ -850,21 +917,109 @@ try {
       assert.equal(await status(a).evaluate((el) => el.scrollTop), 0);
       await a.evaluate(() => window.dispatchEvent(new Event("blur")));
       await status(a).waitFor({ state: "hidden" });
+      assert.equal(await grip.getAttribute("data-unread"), null);
     },
   );
   await finish("peer-ok");
+  await check(
+    "11n hidden reply marks the dock and the detached grip",
+    async () => {
+      await a.locator('.da-grip[data-unread="edge"]').waitFor();
+      assert.equal(await a.locator(".da-panel").count(), 0);
+      assert.equal(await savedEdge(), 2);
+      await a.waitForFunction(
+        () => document.querySelector(".da-grip").offsetWidth === 140,
+      );
+      const notice = a.locator("canvas.da-notice");
+      const green = () =>
+        notice.evaluate((canvas) => {
+          const data = canvas
+            .getContext("2d")
+            .getImageData(0, 0, canvas.width, canvas.height).data;
+          return data.some(
+            (v, i) =>
+              i % 4 === 1 && v > 210 && data[i - 1] < 150 && data[i + 2] > 200,
+          );
+        });
+      assert.ok(await green());
+      await grip.press("Space");
+      await a.locator('.da-grip[data-unread="pill"]').waitFor();
+      await a.waitForFunction(
+        () => document.querySelector(".da-grip").style.height === "29px",
+      );
+      assert.ok(await green());
+      await grip.press("Space");
+      await a.waitForFunction(
+        () => document.querySelector(".da-grip").offsetHeight === 140,
+      );
+      assert.ok(await green());
+      assert.equal((await grip.boundingBox()).width, 30);
+      await grip.press("Space");
+      await grip.press("ArrowDown");
+      assert.equal(
+        await btn(a, "대화 이어가기").getAttribute("data-unread"),
+        "dot",
+      );
+      await a.keyboard.press("Escape");
+      assert.equal(await grip.getAttribute("data-unread"), "pill");
+    },
+  );
   await check("11b peer isolated", async () => {
     await grip.press("Enter");
     await wait(status(a), "peer-ok");
+    assert.equal(await grip.getAttribute("data-unread"), null);
     assert.equal(await a.locator("textarea").inputValue(), "next-question");
     assert.equal(await status(a).getByText("peer-e2e").count(), 1);
     assert.equal(await status(a).locator(".da-partial").count(), 0);
     assert.equal(await m.evaluate(() => qa.requests.at(-1).peer), true);
     assert.ok(!(await answers()).includes("peer-ok"));
   });
+  await check(
+    "13c moving a peer chat leaves the floating circle in place",
+    async () => {
+      await a.locator("canvas.da-notice").waitFor({ state: "detached" });
+      await dragPanel(100, 200);
+      assert.equal(await a.locator("textarea").inputValue(), "next-question");
+    },
+  );
   await check("11c new peer starts with no history", async () =>
     assert.equal(await m.evaluate(() => qa.requests.at(-1).history.length), 0),
   );
+  await check(
+    "11o closing with X, unrelated history, opening the unread reply",
+    async () => {
+      await btn(a, "닫기").click();
+      await menu("대화 이어가기");
+      await row("alpha-qa").click();
+      await wait(status(a), "retry-ok");
+      await a.locator("textarea").fill("hidden-answer");
+      await btn(a, "보내기").click();
+      await m.waitForFunction(() => qa.pending.size === 1);
+      await btn(a, "닫기").click();
+      await finish("unread-complete");
+      await a.locator(".da-grip[data-unread]").waitFor();
+      await menu("대화 이어가기");
+      await row("alpha-qa").getByText("새 답변").waitFor();
+      await row("beta-qa").click();
+      await wait(status(a), "other-branch");
+      assert.ok(await grip.getAttribute("data-unread"));
+      await btn(a, "닫기").click();
+      await grip.press("Enter");
+      await wait(status(a), "unread-complete");
+      assert.equal(await grip.getAttribute("data-unread"), null);
+    },
+  );
+  await check("11p hidden error does not mark the widget", async () => {
+    await a.locator("textarea").fill("hidden-error");
+    await btn(a, "보내기").click();
+    await m.waitForFunction(() => qa.pending.size === 1);
+    await btn(a, "닫기").click();
+    await finish("failed-while-hidden", true);
+    await wait(status(m), "failed-while-hidden");
+    await grip.press("Enter");
+    await wait(status(a), "failed-while-hidden");
+    assert.equal(await grip.getAttribute("data-unread"), null);
+  });
   await check("12b restart restores the same saved conversation", async () => {
     const previous = await answers();
     await m.evaluate(() =>
