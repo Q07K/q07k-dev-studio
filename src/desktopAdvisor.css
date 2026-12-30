@@ -216,6 +216,14 @@ html.advisor-host,
 .da-panel textarea.da-memo {
   flex: 1;
 }
+.da-panel textarea.da-compose {
+  field-sizing: content;
+  height: auto;
+  min-height: 46px;
+  max-height: 116px;
+  flex-shrink: 0;
+  margin-top: 6px;
+}
 .da-panel .da-image img {
   object-fit: contain;
   max-width: 140px;
@@ -240,14 +248,78 @@ html.advisor-host,
 .da-scroll h2 {
   font-size: 18px;
 }
-.da-turn > div:first-child {
-  margin: 8px 0 14px auto;
-  max-width: 92%;
+.da-question {
+  margin: 2px 0 16px auto;
+  max-width: 86%;
   width: fit-content;
-  border-radius: 13px;
+  border-radius: 15px 15px 4px 15px;
   background: var(--panel);
   white-space: pre-wrap;
   padding: 10px 13px;
+}
+.da-question img {
+  display: block;
+  max-width: 100%;
+  max-height: 100px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.da-speaker,
+.da-typing,
+.da-typing span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.da-speaker {
+  --icon-size: 16px;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+.da-typing {
+  color: var(--sub);
+  gap: 9px;
+  min-height: 24px;
+}
+.da-typing span {
+  gap: 3px;
+}
+.da-typing i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.da-partial::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .da-typing i,
+  .da-partial::after {
+    animation: da-pulse 1.2s ease-in-out infinite;
+  }
+  .da-typing i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .da-typing i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+@keyframes da-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 .da-partial {
   white-space: pre-wrap;

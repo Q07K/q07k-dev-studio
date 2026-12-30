@@ -657,6 +657,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     }
     notifyDesktop({ id, thread });
     let result;
+    let previewTimer: number | undefined;
     try {
       if ((attached || desktop) && !(await queue.flush()))
         throw new Error(
@@ -664,20 +665,24 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         );
       const stream = new Channel<AdvisorEvent>();
       let lastPreview = -Infinity;
+      function preview() {
+        clearTimeout(previewTimer);
+        previewTimer = undefined;
+        if (requests.current.get(key) !== request) return;
+        lastPreview = performance.now();
+        const { text } = tracker.snapshot();
+        notifyDesktop({ id, thread, progress: { request, text } });
+      }
       stream.onmessage = (event) => {
         if (requests.current.get(key) !== request) return;
         const now = performance.now();
         const next = tracker.receive(event, now);
         setStreams((prev) => ({ ...prev, [request]: next }));
-        // Limit cross-window snapshots. Completion always triggers a full read.
-        if (
-          !desktop &&
-          event.type === "delta" &&
-          (event.reset || now - lastPreview >= 80)
-        ) {
-          lastPreview = now;
-          notifyDesktop({ id, thread, progress: { request, text: next.text } });
-        }
+        // Show the first chunk immediately and flush bursts even if the stream pauses.
+        if (event.type !== "delta") return;
+        const delay = 80 - (now - lastPreview);
+        if (event.reset || delay <= 0) preview();
+        else previewTimer ??= window.setTimeout(preview, delay);
       };
       const answer = await invoke<string>("ask_codex", {
         stream,
@@ -692,6 +697,8 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       result = { answer };
     } catch (e) {
       result = { error: String(e) };
+    } finally {
+      clearTimeout(previewTimer);
     }
     const timing = tracker.finish(performance.now(), !!result.answer);
     invalidateLimits();

@@ -55,7 +55,10 @@ import {
 import "./desktopAdvisor.css";
 
 const channel = new BroadcastChannel(desktopChannel);
-function call<T = void>(action: DesktopAction): Promise<T> {
+function call<T = void>(
+  action: DesktopAction,
+  onText?: (text: string) => void,
+): Promise<T> {
   const id = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     function cleanup() {
@@ -63,6 +66,10 @@ function call<T = void>(action: DesktopAction): Promise<T> {
       channel.removeEventListener("message", receive);
     }
     function receive({ data }: MessageEvent) {
+      // A new conversation has no thread ID until Studio creates it.
+      const progress: DesktopChange["progress"] = data.change?.progress;
+      if (action.kind === "send" && progress?.request === action.input.request)
+        onText?.(progress.text);
       if (data.id !== id) return;
       cleanup();
       if (data.error) reject(Error(data.error));
@@ -154,6 +161,14 @@ export function DesktopAdvisor() {
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [image, setImage] = useState("");
+  const [sending, setSending] = useState<{
+    question: string;
+    text: string;
+    image: string;
+  }>();
+  const follow = useRef(true);
+  const pickingFile = useRef(false);
+  const resumeChat = useRef(false);
   const [cut, setCut] = useState<Rect>(),
     [capturing, capture] = useState(false);
   const cutStart = useRef<Point | null>(null),
@@ -173,6 +188,18 @@ export function DesktopAdvisor() {
   const left = clamp(x < w / 2 ? x + 42 : x - pw - 42, 12, w - pw - 12),
     top = clamp(y - ph / 2, panelTop, h - ph - 12);
   const visible = shown && !capturing;
+  useEffect(() => {
+    const input = upload.current;
+    if (!input) return;
+    function finishPicking() {
+      pickingFile.current = false;
+    }
+    input.addEventListener("cancel", finishPicking);
+    return () => {
+      input.removeEventListener("cancel", finishPicking);
+      finishPicking();
+    };
+  }, [visible, mode]);
   const fail = (e: unknown) =>
     setError(String(e instanceof Error ? e.message : e));
   function collapse() {
@@ -180,11 +207,17 @@ export function DesktopAdvisor() {
     setHover(-1);
   }
   function dismiss() {
+    resumeChat.current = false;
     collapse();
     show(false);
     capture(false);
     cutStart.current = null;
     setCut(undefined);
+  }
+  function hideChat() {
+    collapse();
+    resumeChat.current = true;
+    show(false);
   }
   function cancelDrag() {
     cancelAnimationFrame(frame.current);
@@ -250,8 +283,10 @@ export function DesktopAdvisor() {
       setSize([innerWidth, innerHeight]);
     }
     function blur() {
+      if (pickingFile.current) return;
       collapse();
       if (drag.current) cancelDrag();
+      if (visible && (mode === "chat" || mode === "peer")) hideChat();
       if (!cutStart.current) capture(false);
     }
     function escape(e: KeyboardEvent) {
@@ -273,7 +308,7 @@ export function DesktopAdvisor() {
       window.removeEventListener("blur", blur);
       window.removeEventListener("keydown", escape);
     };
-  }, [capturing]);
+  }, [capturing, visible, mode]);
 
   const g = gripBounds(x, y, edge, w, h);
   if (edge >= 0 && pose?.state.mode === "settle") {
@@ -354,9 +389,13 @@ export function DesktopAdvisor() {
       )
       .catch(fail);
   }, [visible, capturing, mode]);
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [record, busy, visible]);
+  useLayoutEffect(() => {
+    follow.current = true;
+  }, [visible, mode]);
+  useLayoutEffect(() => {
+    if (follow.current && list.current)
+      list.current.scrollTop = list.current.scrollHeight;
+  }, [record, sending, visible, image, draft]);
   const finding = mode === "history" || mode === "search";
   const recordId = record?.id,
     thread = record?.thread;
@@ -516,6 +555,16 @@ export function DesktopAdvisor() {
 
   function activate(next: Mode) {
     collapse();
+    if (next === "chat" && shown) {
+      dismiss();
+      return;
+    }
+    if (resumeChat.current && (next === "chat" || next === mode)) {
+      resumeChat.current = false;
+      show(true);
+      return;
+    }
+    resumeChat.current = false;
     if (busy) {
       show(true);
       return;
@@ -530,10 +579,6 @@ export function DesktopAdvisor() {
         setMode("chat");
       }
       capture(true);
-      return;
-    }
-    if (next === "chat" && shown) {
-      dismiss();
       return;
     }
     if (next !== mode || next === "chat" || next === "peer") {
@@ -577,6 +622,7 @@ export function DesktopAdvisor() {
             target: targetOf(item)!,
           });
       if (!result) throw Error("이 기록을 찾지 못했어요.");
+      follow.current = true;
       setRecord(result);
       setDraft("");
       setImage("");
@@ -595,6 +641,18 @@ export function DesktopAdvisor() {
     if (note ? !memo.trim() : !question) return;
     setError("");
     setBusy(request);
+    if (!note) {
+      follow.current = true;
+      setSending({ question, text: "", image });
+      setDraft("");
+      setImage("");
+      panel.current?.querySelector("textarea")?.focus();
+    }
+    function restoreInput() {
+      if (note) return;
+      setDraft((current) => current || draft);
+      setImage(image);
+    }
     try {
       const result = await call<DesktopRecord>(
         note
@@ -609,18 +667,18 @@ export function DesktopAdvisor() {
                 image: image.split(",")[1],
               },
             },
+        (text) => setSending((current) => current && { ...current, text }),
       );
       setRecord(result);
       if (note) {
         setMemo("");
         setMode("read");
-      } else if (!result.turns?.at(-1)?.error) {
-        setDraft("");
-        setImage("");
-      }
+      } else if (result.turns?.at(-1)?.error) restoreInput();
     } catch (e) {
+      restoreInput();
       fail(e);
     } finally {
+      setSending(undefined);
       setBusy("");
     }
   }
@@ -657,6 +715,21 @@ export function DesktopAdvisor() {
         : menuItems.find(([key]) => key === mode)?.[1];
   const note = mode === "memo";
   const body = note ? memo : draft;
+  const turns = record?.turns ?? [];
+  const pending = sending
+    ? { request: busy, text: sending.text }
+    : record?.pending;
+  const chat = sending
+    ? [
+        ...turns,
+        {
+          id: busy,
+          question: sending.question,
+          answer: undefined,
+          error: undefined,
+        },
+      ]
+    : turns;
   return (
     <div
       className="da"
@@ -679,6 +752,12 @@ export function DesktopAdvisor() {
       }}
       onPointerDown={(e) => {
         if (expanded && e.target === e.currentTarget) collapse();
+        if (
+          visible &&
+          (mode === "chat" || mode === "peer") &&
+          e.target === e.currentTarget
+        )
+          hideChat();
       }}
       onMouseMove={(e) => {
         if (drag.current || shown || capturing) return;
@@ -943,7 +1022,16 @@ export function DesktopAdvisor() {
           ) : (
             <>
               {!note && (
-                <div className="da-scroll" ref={list} role="log">
+                <div
+                  className="da-scroll"
+                  ref={list}
+                  role="log"
+                  aria-label="대화"
+                  onScroll={({ currentTarget: el }) => {
+                    follow.current =
+                      el.scrollHeight - el.clientHeight - el.scrollTop < 32;
+                  }}
+                >
                   {!record && !busy && (
                     <div className="da-welcome">
                       <Sparkles />
@@ -962,16 +1050,32 @@ export function DesktopAdvisor() {
                   {record?.thread && !record.turns && (
                     <p role="status">대화를 불러오고 있어요…</p>
                   )}
-                  {record?.turns?.map((t) => (
+                  {chat.map((t) => (
                     <div className="da-turn" key={t.id}>
-                      <div>{t.question}</div>
-                      {record.pending?.request === t.id ? (
-                        record.pending.text ? (
-                          <div className="da-partial">
-                            {record.pending.text}
-                          </div>
+                      {t.question && (
+                        <div className="da-question">
+                          {t.id === busy && sending?.image && (
+                            <img src={sending.image} alt="보낸 이미지" />
+                          )}
+                          {t.question}
+                        </div>
+                      )}
+                      <div className="da-speaker">
+                        {mode === "peer" ? <UsersRound /> : <Sparkles />}
+                        {mode === "peer" ? "동료" : "Advisor"}
+                      </div>
+                      {pending?.request === t.id ? (
+                        pending.text ? (
+                          <div className="da-partial">{pending.text}</div>
                         ) : (
-                          <p role="status">답변을 기다리고 있어요…</p>
+                          <p className="da-typing" role="status">
+                            <span aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                            답변을 기다리고 있어요
+                          </p>
                         )
                       ) : t.answer ? (
                         <Markdown
@@ -985,7 +1089,6 @@ export function DesktopAdvisor() {
                       )}
                     </div>
                   ))}
-                  {busy && <p role="status">답변을 기다리고 있어요…</p>}
                 </div>
               )}
               {image && (
@@ -1003,8 +1106,9 @@ export function DesktopAdvisor() {
               )}
               <textarea
                 aria-label={note ? "메모" : "질문"}
-                className={note ? "da-memo" : ""}
-                readOnly={!!busy}
+                className={note ? "da-memo" : "da-compose"}
+                rows={note ? undefined : 1}
+                readOnly={note && !!busy}
                 placeholder={
                   note
                     ? "지금 떠오른 생각을 적어 두세요."
@@ -1043,7 +1147,10 @@ export function DesktopAdvisor() {
                     <button
                       disabled={!!busy}
                       aria-label="이미지 첨부"
-                      onClick={() => upload.current?.click()}
+                      onClick={() => {
+                        pickingFile.current = true;
+                        upload.current?.click();
+                      }}
                     >
                       <ImagePlus />
                     </button>
@@ -1053,6 +1160,7 @@ export function DesktopAdvisor() {
                       ref={upload}
                       accept="image/png,image/jpeg,image/webp,image/gif"
                       onChange={(e) => {
+                        pickingFile.current = false;
                         const file = e.target.files?.[0];
                         if (file) {
                           const dt = new DataTransfer();

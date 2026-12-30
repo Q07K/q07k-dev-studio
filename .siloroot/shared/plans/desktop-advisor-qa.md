@@ -2,7 +2,7 @@
 type: plan
 status: 완료
 created: 2026-12-30
-related: [shared/requirements/desktop-advisor.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/advisor-liquid-qa.md, shared/design/advisor-liquid-bezel.md, shared/issues/advisor-flight-menu.md, shared/issues/markdown-partial-test.md]
+related: [shared/requirements/desktop-advisor.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/advisor-liquid-qa.md, shared/design/advisor-liquid-bezel.md, shared/issues/advisor-flight-menu.md, shared/issues/markdown-partial-test.md, shared/issues/advisor-widget-stream.md]
 ---
 
 # Studio와 데스크톱 Advisor 대화 검증
@@ -153,6 +153,24 @@ Windows v0.24.8 실행 파일을 교체하고 빌드 결과와 SHA-256이 일치
 - 전체 단위 검사 207개는 순차 실행과 마지막 기본 명령 실행에서 모두 통과함. 앞선 두 번의 실행에서 간헐적으로 실패한 편집기 검사는 `shared/issues/markdown-partial-test.md`에 기록함
 - `shared/plans/advisor-liquid-qa.md`와 같은 조건으로 480가지 충돌의 60,000개 시점, 96가지 조작, 48가지 재접촉, 160가지 반동을 다시 검사함. 이전 다섯 증상은 재현되지 않음
 - 마지막 확인에서 고정 경로의 v0.26.0 프로세스가 응답하고 상단 손잡이의 창 영역이 검사 전과 같았음
+
+## v0.26.1 위젯에서 시작한 대화
+
+### Windows 실사용 확인
+
+- 2026-12-30 사용자가 플로팅 위젯에서 보낸 질문의 답변이 생성되는 대로 표시됨을 확인함
+- 사용자가 닫기 버튼을 누르지 않고 채팅창 바깥을 클릭해도 창이 닫힘을 확인함
+
+### 모의 검사
+
+- `shared/issues/advisor-widget-stream.md`의 증상을 본창과 위젯 두 화면에서 검사함
+- Chromium 154 Headless Shell에서 `npm run test:desktop` 38개 통과함. 창 간 통신은 실제로 실행하고 AI 응답과 운영체제 창 명령은 모의 처리함
+- 일반 Chrome 실행 파일을 사용한 별도 검사에서는 로딩 시간 초과가 발생함. 대화 검사 26개 중 본창에서 보낸 답변의 자동 표시와 전송 잠금 해제 두 건도 실패함. 같은 대화 검사를 Headless Shell로 다시 실행해 26개 모두 통과함. 본창에서 시작한 대화의 두 동작은 이번 Windows 실사용 확인 범위에서 제외함
+- 기존 대화에서 답변 일부를 표시한 뒤 중지하고 재전송함
+- 새 동료 대화에서 연달아 도착한 두 조각과 창을 숨긴 동안 도착한 세 번째 조각이 이어짐
+- 창 밖 클릭과 초점 이탈 후 대화가 닫힘. 다시 열었을 때 다음 질문의 초안이 유지되고 완료된 답변이 한 번만 표시됨
+- 추가 모의 검사에서 이미지 선택 중 초점 이탈과 선택 취소, 전송 실패 시 다음 질문 유지, 긴 답변 완료 시 스크롤 위치 유지를 확인함
+- 첫 단위 검사에서 `shared/issues/markdown-partial-test.md`의 제목 간격 검사가 실패함. 순차 실행과 기본 명령 재실행에서 각각 207개 모두 통과함
 
 ## 반복 실행
 

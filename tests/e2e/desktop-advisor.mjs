@@ -153,10 +153,11 @@ await context.addInitScript(() => {
           history: args.history,
           peer: args.peer,
         });
-        qa.emitText = (text) =>
+        let index = 0;
+        qa.emitText = (text, reset = true) =>
           callbacks.get(args.stream.id)({
-            message: { type: "delta", text, reset: true },
-            index: 0,
+            message: { type: "delta", text, reset },
+            index: index++,
           });
         return new Promise((resolve, reject) =>
           qa.pending.set(args.request, { resolve, reject }),
@@ -770,6 +771,11 @@ try {
   await a.locator("textarea").fill("stop-me");
   await btn(a, "보내기").click();
   await m.waitForFunction(() => qa.pending.size === 1);
+  await check("09d existing thread streams before stop", async () => {
+    await wait(status(a), "stop-me");
+    await m.evaluate(() => qa.emitText("partial-before-stop"));
+    await wait(status(a), "partial-before-stop");
+  });
   await a.keyboard.press("Escape");
   await grip.focus();
   await grip.press("Enter");
@@ -807,9 +813,52 @@ try {
   await a.locator("textarea").fill("peer-e2e");
   await btn(a, "설명하기").click();
   await m.waitForFunction(() => qa.pending.size === 1);
+  await check(
+    "11m new peer question, streaming, draft and outside click",
+    async () => {
+      const box = a.locator("textarea");
+      await wait(status(a), "peer-e2e");
+      assert.equal(await box.inputValue(), "");
+      await status(a).getByRole("status").waitFor();
+      await box.fill("next-question");
+      await box.press("Enter");
+      assert.equal(await m.evaluate(() => qa.pending.size), 1);
+      await m.evaluate(() => {
+        qa.emitText("first");
+        qa.emitText("-second", false);
+      });
+      await wait(status(a), "first-second");
+      assert.equal(await status(a).getByRole("status").count(), 0);
+      await a.mouse.click(20, 800);
+      await status(a).waitFor({ state: "hidden" });
+      await m.evaluate(() => qa.emitText("-third", false));
+      await grip.press("Enter");
+      await wait(status(a), "first-second-third");
+      assert.equal(await box.inputValue(), "next-question");
+      await m.evaluate(() => qa.emitText("row\n".repeat(80)));
+      await a.waitForFunction(
+        () => document.querySelector("[role=log]").scrollTop > 200,
+      );
+      await status(a).evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await a.waitForFunction(
+        () => document.querySelector("[role=log]").scrollTop === 0,
+      );
+      await m.evaluate(() => qa.emitText("last-line", false));
+      await wait(status(a), "last-line");
+      assert.equal(await status(a).evaluate((el) => el.scrollTop), 0);
+      await a.evaluate(() => window.dispatchEvent(new Event("blur")));
+      await status(a).waitFor({ state: "hidden" });
+    },
+  );
   await finish("peer-ok");
   await check("11b peer isolated", async () => {
+    await grip.press("Enter");
     await wait(status(a), "peer-ok");
+    assert.equal(await a.locator("textarea").inputValue(), "next-question");
+    assert.equal(await status(a).getByText("peer-e2e").count(), 1);
+    assert.equal(await status(a).locator(".da-partial").count(), 0);
     assert.equal(await m.evaluate(() => qa.requests.at(-1).peer), true);
     assert.ok(!(await answers()).includes("peer-ok"));
   });

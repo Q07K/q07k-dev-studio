@@ -2,7 +2,7 @@
 type: requirement
 status: 완료
 created: 2026-12-30
-related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.md, shared/decisions/studio-window.md, shared/issues/advisor-workspace-startup.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/desktop-advisor-qa.md, shared/design/advisor-liquid-bezel.md]
+related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.md, shared/decisions/studio-window.md, shared/issues/advisor-workspace-startup.md, shared/issues/advisor-pending-reply.md, shared/issues/advisor-bezel-rectangle.md, shared/plans/desktop-advisor-qa.md, shared/design/advisor-liquid-bezel.md, shared/issues/advisor-widget-stream.md]
 ---
 
 # Studio 창을 닫아도 화면 가장자리에서 Advisor 사용하기
@@ -29,6 +29,8 @@ related: [shared/ideas/desktop-advisor.md, shared/requirements/advisor-threads.m
 | 양방향 대화 검증 | `shared/plans/desktop-advisor-qa.md` |
 
 ## 결과
+
+- v0.26.1부터 위젯에서 질문을 보내면 말풍선과 답변이 차례로 나타남. 창 밖을 누르면 채팅창이 닫히고 손잡이로 다시 열면 작성 중인 다음 질문과 대화가 이어짐. `shared/issues/advisor-widget-stream.md`에 기록함.
 
 - v0.25.0부터 원을 던지면 관성으로 이동하고 베젤에 닿은 각도와 속도에 따라 물결이 생김. 작업표시줄 쪽으로 던지면 튕겨 나옴. 접힌 손잡이와 정지한 원의 크기는 유지함. 움직임과 부착 규칙은 `shared/design/advisor-liquid-bezel.md`, 실제 입력 검증은 `shared/plans/desktop-advisor-qa.md`에 기록함.
 
