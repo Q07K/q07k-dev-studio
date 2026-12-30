@@ -13,6 +13,7 @@ import {
   pendingLines,
 } from "../src/feedback.ts";
 import { mathDelimiters } from "../src/math.ts";
+import { originAnswer, splitFromTurn } from "../src/learning.ts";
 import { trackPassages, undoBlockMoves } from "../src/passageTracking.ts";
 import {
   chatHistory,
@@ -46,6 +47,57 @@ test("prioritizes the actionable section, keeps original Markdown and does not s
   ]);
   assert.equal(questionFlow(body, [linked])[0].text, "");
   assert.equal(linkFeedback(linked, [draft]), linked);
+});
+
+test("a separate note keeps only the selected feedback item, even after reordering and reopening", () => {
+  const turn = {
+    ...base,
+    reason: "답변 전체의 이유",
+    answer: answer + "\n별도 탐구 제안 — 시점 검증\n## 도입\n다른 도입",
+  };
+  const { first, order } = feedbackProgress(turn.answer);
+  assert.deepEqual(order, [1, 0, 2]);
+  const priority = splitFromTurn(turn, first);
+  assert.equal(priority.question, "먼저 근거 확인");
+  assert.equal(priority.reason, "시점 검증");
+  const saved = JSON.parse(
+    JSON.stringify({ ...priority, question: "새 질문" }),
+  );
+  const reopened = { ...turn, feedbackDone: [first] };
+  assert.equal(
+    originAnswer(saved, [reopened]),
+    "먼저 근거 확인\n\n> 기준 시점\n설명\n별도 탐구 제안 — 시점 검증",
+  );
+  const zero = splitFromTurn(turn, 0);
+  assert.equal(zero.question, "도입");
+  assert.equal(zero.reason, undefined);
+  assert.equal(originAnswer(zero, [turn]), "도입\n\n> 첫 번째 문장\n설명");
+  assert.equal(
+    originAnswer(splitFromTurn(turn, 2), [turn]),
+    "도입\n\n다른 도입",
+  );
+  assert.equal(originAnswer(saved, []), undefined);
+  assert.equal(
+    originAnswer(saved, [{ ...turn, answer: "짧은 의견" }]),
+    undefined,
+  );
+  assert.equal(originAnswer({ ...saved, feedbackPart: 4 }, [turn]), undefined);
+  assert.equal(chatHistory([turn])[0].answer, turn.answer);
+});
+
+test("existing notes, plain feedback and ordinary replies retain the full answer", () => {
+  assert.equal(originAnswer({ turn: base.id }, [base]), answer);
+  const plain = { ...base, answer: "짧은 의견" };
+  assert.equal(feedbackParts(plain.answer).hasHeadings, false);
+  assert.equal(splitFromTurn(plain).question, plain.question);
+  const chat = {
+    id: "chat",
+    question: "질문",
+    answer: "답변\n별도 탐구 제안 — 이유",
+  };
+  const split = splitFromTurn(chat);
+  assert.equal(split.reason, "이유");
+  assert.equal(originAnswer(split, [chat]), chat.answer);
 });
 
 test("links unique quotes in the reviewed snapshot and preserves section IDs on reload", () => {

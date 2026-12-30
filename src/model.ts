@@ -1,6 +1,7 @@
 import { words } from "./learning.ts";
 import { parse, stringify } from "yaml";
 import type { Study } from "./study";
+import type { PublicReading } from "./topics";
 
 export interface FileData {
   name: string;
@@ -46,7 +47,7 @@ export interface Draft {
   refs: string[];
   time: number;
 }
-type PublicationRecord = { sha: string; slug: string };
+type PublicationRecord = { sha: string; slug: string; pathsSha?: string };
 export interface BlogDraft {
   publicTitle?: string;
   slug: string;
@@ -57,23 +58,30 @@ export interface BlogDraft {
   published?: PublicationRecord;
   removed?: PublicationRecord;
 }
-export type PublicationAction = "create" | "update" | "move" | "remove";
+export type PublicationAction =
+  "create" | "update" | "move" | "remove" | "paths";
 
 export function publicationChange(
   draft: Draft,
   kind: PublicationAction,
   address: string,
+  reading?: PublicReading,
 ) {
   const published = draft.blog?.published;
+  const links = reading ? { reading } : {};
   if (kind === "create" && !published)
-    return { kind, post: publication(draft) };
+    return { kind, post: { ...publication(draft), ...links } };
   if (!published || kind === "create") throw Error("발행 기록을 확인하세요.");
+  if (kind === "paths") {
+    if (!reading) throw Error("글 관계도에서 원고를 연결하세요.");
+    return { kind, published, reading };
+  }
   if (kind === "remove") return { kind, published };
   if (kind === "move") return { kind, published, slug: address.trim() };
   return {
     kind,
     published,
-    post: { ...publication(draft), slug: published.slug },
+    post: { ...publication(draft), slug: published.slug, ...links },
   };
 }
 
@@ -81,6 +89,9 @@ export function publicationResult(
   change: ReturnType<typeof publicationChange>,
   sha: string,
 ) {
+  // Updating the index does not change the last commit of the Markdown file.
+  if (change.kind === "paths")
+    return { published: { ...change.published, pathsSha: sha } };
   if (change.kind === "remove") {
     return {
       published: undefined,
@@ -104,6 +115,10 @@ export function publication(draft: Draft) {
 }
 export interface Journal {
   version: 1;
+  weaves?: import("./weave").Weave[];
+  topics?: import("./topics").Topic[];
+  lastTopic?: string;
+  peerAuto?: import("./peerQuestions").PeerAuto;
   studies?: Record<string, Study>;
   history: Entry[];
   pins: Prompt[];
@@ -114,6 +129,8 @@ export interface Journal {
   lastDraft: string | null;
   writing: boolean;
   days: Record<string, string[]>;
+  // Local dates only. Editing a draft replaces its timestamp, not its history.
+  noteDays?: Record<string, string[]>;
 }
 export const empty = (): Journal => ({
   version: 1,

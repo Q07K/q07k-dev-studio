@@ -2,13 +2,16 @@
 type: idea
 status: 진행 중
 created: 2026-12-12
-related: [shared/ideas/advisor-threads.md, shared/ideas/advisor-progress.md, shared/requirements/study-dialogue.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md]
+related: [shared/ideas/advisor-threads.md, shared/ideas/advisor-progress.md, shared/requirements/study-dialogue.md, shared/design/offline-editor.md, shared/ideas/study-schedule.md, shared/ideas/study-progress.md, shared/ideas/topic-workspace.md, shared/ideas/study-material.md, shared/ideas/learning-agents.md, shared/decisions/note-authorship.md, shared/ideas/desktop-advisor.md]
 ---
 
 # AI와 공부하고 원고는 직접 쓰기
 
+- 동료가 먼저 물어보고 작성자가 자신의 답에서 남길 구절을 고르는 흐름은 `shared/requirements/study-dialogue.md`의 v0.13.0에서 다룸
+
 - 2026-12-15 원고 옆 대화부터 구현함. 범위와 결과는 `shared/requirements/study-dialogue.md`에 기록함
 - 첫 답변을 기다리는 동안 검색 활동과 추론 요약을 보여 주는 방안은 `shared/ideas/advisor-progress.md`에서 검토함
+- 다른 앱 위에 Advisor를 띄워 쓰는 방식은 `shared/ideas/desktop-advisor.md`에서 검토함
 
 - `shared/design/offline-editor.md`의 첫 답 작성과 원문 대조 사이에 대화를 넣을지 논의하며 나온 아이디어
 

@@ -34,7 +34,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.paper .cm-line.mdList {
+:is(.paper, .chatInput) .cm-line.mdList {
   padding-left: calc(var(--list-start) + 4px);
   text-indent: calc(-1 * var(--marker-width));
 }
@@ -129,17 +129,17 @@
   border-bottom-right-radius: var(--radius-control);
   padding-bottom: calc(var(--block-after, 0px) + var(--space-3));
 }
-.paper .cm-line.mdCodeLabel {
+:is(.paper, .chatInput) .cm-line.mdCodeLabel {
   font-size: 12px;
   color: var(--quiet);
 }
-.paper .cm-line.mdCodeEnd,
-.paper .cm-line.mdSeparator {
+:is(.paper, .chatInput) .cm-line.mdCodeEnd,
+:is(.paper, .chatInput) .cm-line.mdSeparator {
   font-size: 1px;
   line-height: 1;
   height: 1px;
 }
-.paper .cm-line.mdRow {
+:is(.paper, .chatInput) .cm-line.mdRow {
   display: flex;
   padding: 0;
   font-size: var(--ui-size);
@@ -154,7 +154,7 @@
   border-right: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.paper .cm-line.mdTableHead {
+:is(.paper, .chatInput) .cm-line.mdTableHead {
   background: var(--panel);
   border-top: 1px solid var(--line);
   font-weight: 600;

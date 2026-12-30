@@ -1,4 +1,5 @@
 import type { Draft } from "./model";
+import { manuscriptImages } from "./blocks.ts";
 import {
   citePassage,
   passage,
@@ -11,17 +12,21 @@ type Content = Pick<Draft, "title" | "body">;
 export const feedbackLimit = 16000;
 export const feedbackQuestion = "지금까지 쓴 글을 읽고 피드백해 줘.";
 
-export function feedbackRequest(draft: Content, versions: NoteVersion[] = []) {
+export function feedbackRequest(
+  draft: Content & Pick<Draft, "id">,
+  versions: NoteVersion[] = [],
+) {
   const { title, body } = draft;
   if (!body.trim() || title.length + body.length > feedbackLimit) return;
   const next = canRecord(draft, versions.at(-1))
     ? [...versions, snapshot(draft, "원고 피드백")]
     : versions;
+  const images = manuscriptImages(body);
   return {
     versions: next,
     number: next.length,
-    // Only the text, never the version memo, sources, or publication settings.
-    manuscript: { title, body },
+    // The draft ID is only used locally to resolve images from this snapshot.
+    manuscript: { title, body, ...(images.length && { id: draft.id, images }) },
   };
 }
 

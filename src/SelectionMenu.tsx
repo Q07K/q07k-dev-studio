@@ -85,7 +85,9 @@ export function SelectionMenu({ cm, act, ask, memo }: Props) {
       frame = 0;
     const area = (target: EventTarget | null) => {
       if (!(target instanceof Element) || !root.contains(target)) return null;
-      return target.closest<HTMLElement>(".cm-content,.chat .turn .prose");
+      return target.closest<HTMLElement>(
+        ".paper .cm-content, .chat .turn > .prose, .chat .feedbackReview .prose",
+      );
     };
     const read = (target: HTMLElement) => {
       cancelAnimationFrame(frame);

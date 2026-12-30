@@ -1,15 +1,54 @@
 import type { Draft, Journal } from "./model";
+import { feedbackParts } from "./feedback.ts";
+import { revisitTitle, type ChatTurn } from "./study.ts";
 export type Source = { url: string; title: string; note?: string };
 export type Origin = {
   parent: string;
   question: string;
   reason: string;
   turn?: string;
+  feedbackPart?: number;
   time: number;
   returned?: number;
   conclusion?: string;
 };
+export type Split = Pick<Origin, "question" | "turn" | "feedbackPart"> & {
+  reason?: string;
+};
+
+function feedbackItem(answer: string, part: number) {
+  const { hasHeadings, parts } = feedbackParts(answer);
+  return hasHeadings ? parts[part] : undefined;
+}
+
+export function splitFromTurn(turn: ChatTurn, feedbackPart?: number): Split {
+  const suggestion = /별도 탐구 제안 [—-] (.+)/;
+  if (feedbackPart !== undefined) {
+    const item = feedbackItem(turn.answer ?? "", feedbackPart);
+    return {
+      question: item?.title ?? "",
+      turn: turn.id,
+      feedbackPart,
+      reason: item?.body.match(suggestion)?.[1],
+    };
+  }
+  return {
+    question: turn.reviewVersion ? revisitTitle(turn) : turn.question,
+    turn: turn.id,
+    reason: turn.reason || turn.answer?.match(suggestion)?.[1],
+  };
+}
+
+export function originAnswer(origin: Origin, turns: ChatTurn[] = []) {
+  const answer = turns.find((turn) => turn.id === origin.turn)?.answer;
+  if (!answer || origin.feedbackPart === undefined) return answer;
+  const item = feedbackItem(answer, origin.feedbackPart);
+  return item && [item.title, item.body.trim()].join("\n\n");
+}
+
 export type Milestone = {
+  turn?: string;
+  before?: string;
   time: number;
   kind: "내 설명" | "판단 변화" | "적용 결과";
   text: string;
@@ -79,12 +118,23 @@ export function openBranches(drafts: Draft[], journal: Journal) {
 }
 export function growth(drafts: Draft[], journal: Journal) {
   return drafts
-    .flatMap((d) =>
-      (journal.studies?.[d.id]?.milestones ?? []).map((m) => ({
-        ...m,
-        draft: d,
-      })),
-    )
+    .flatMap((d) => {
+      const study = journal.studies?.[d.id];
+      const records: Milestone[] = [...(study?.milestones ?? [])];
+      for (const turn of study?.chat ?? []) {
+        const saved = turn.reflection;
+        const first = turn.citations?.[0];
+        if (saved?.text && saved.time && first?.peerClaim)
+          records.push({
+            kind: "내 설명",
+            text: saved.text,
+            before: first.text,
+            time: saved.time,
+            turn: turn.id,
+          });
+      }
+      return records.map((m) => ({ ...m, draft: d }));
+    })
     .sort((a, b) => b.time - a.time);
 }
 export function slashRange(before: string) {

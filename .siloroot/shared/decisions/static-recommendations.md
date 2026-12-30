@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-13
-related: [shared/decisions/studio-reading.md, shared/ideas/blog-export.md]
+related: [shared/decisions/studio-reading.md, shared/ideas/blog-export.md, shared/requirements/topic-reading-paths.md]
 ---
 
 # Studio에서 검토한 AI 추천을 정적 데이터로 발행
@@ -26,4 +26,5 @@ related: [shared/decisions/studio-reading.md, shared/ideas/blog-export.md]
 ## 반영
 
 - `shared/ideas/blog-export.md`에 공개 범위 기준 연결
-- AI 추천 생성과 정적 데이터 발행은 미구현
+- v0.19.0에서 직접 연결한 공개 글의 주소를 정적 데이터로 발행함. `shared/requirements/topic-reading-paths.md`
+- AI 추천 생성과 추천 이유 발행은 미구현

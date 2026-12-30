@@ -1,9 +1,12 @@
+main:has(> .hub) {
+  padding-block: 12px 10px;
+}
 .hub {
   container-type: inline-size;
-  padding: 10px 4px 24px;
+  padding: 0 4px;
+  overflow-anchor: none;
 }
 .hubHeading,
-.homeGrowth span,
 .hubRow,
 .chips {
   display: flex;
@@ -11,10 +14,12 @@
   gap: 8px;
 }
 .hubHeading {
+  flex-wrap: wrap;
   justify-content: space-between;
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 .hubHeading h1 {
+  margin-right: auto;
   font-size: var(--h1-size);
   line-height: var(--h1-line);
   letter-spacing: var(--heading-tracking);
@@ -23,77 +28,124 @@
 .hubHeading select {
   max-width: 52%;
 }
-.hubGrid,
-.hubLists,
 .growthCounts {
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(230px, 1fr);
-  gap: 16px;
 }
-.hubLists {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 30px;
-  margin-top: 28px;
-}
-.continue,
-.homeGrowth,
 .growthCounts > div {
-  padding: var(--space-6);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
 }
-.continue {
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-}
-.continue h2 {
-  font-size: var(--h2-size);
-  line-height: var(--h2-line);
-  font-weight: var(--h2-weight);
-  margin: var(--space-4) 0 var(--space-2);
-}
-.continue p,
-.hubRow small {
-  font-size: var(--ui-size);
-  color: var(--sub);
-  line-height: var(--ui-line);
-}
-.continue h2,
-.continue p,
-.hubRow span,
-.hubRow small {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.continue .actions {
-  margin-top: auto;
-  padding-top: 24px;
-  flex-wrap: wrap;
-}
-.homeGrowth {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  text-align: left;
-}
-.homeGrowth span,
-.timeline strong,
-.homeGrowth strong {
+.timeline strong {
   color: var(--accent);
   font-weight: 650;
 }
-.homeGrowth strong,
 .growthCounts b {
   font-size: 30px;
   display: block;
 }
-.homeGrowth small {
-  margin-left: 3px;
+.home {
+  max-width: 920px;
+  padding-block: var(--space-2) 32px;
+}
+.continue {
+  padding: clamp(20px, 4cqi, 36px);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--soft) 44%, var(--bg)), var(--panel));
+  border-radius: var(--radius-panel);
+}
+.resumeLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.resumeLabel span {
+  color: var(--sub);
+  font-weight: 400;
+  font-size: 13px;
+}
+.continue h1,
+.continue p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.continue h1 {
+  margin-top: 14px;
+  font-size: var(--h1-size);
+  line-height: var(--h1-line);
+  letter-spacing: var(--heading-tracking);
+  font-weight: var(--h1-weight);
+}
+.continue p {
+  margin-top: 8px;
+  max-width: 68ch;
+  font-size: var(--body-size);
+  line-height: var(--body-line);
+  color: var(--sub);
+}
+.continue .actions {
+  flex-wrap: wrap;
+  margin-top: 24px;
+  gap: 4px;
+}
+.continue .isPrimary {
+  min-height: 40px;
+  padding-inline: 18px;
+  margin-right: 8px;
+}
+.homeViews {
+  display: flex;
+  gap: clamp(14px, 3cqi, 32px);
+  margin-top: 32px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.homeViews button {
+  padding: 12px 0;
+  color: var(--quiet);
+  font-weight: 550;
+  border-bottom: 2px solid transparent;
+}
+.homeViews button:focus-visible {
+  outline-offset: -2px;
+}
+.homeViews button:hover,
+.homeViews button[aria-pressed=true] {
+  color: var(--ink);
+}
+.homeViews button[aria-pressed=true] {
+  border-color: var(--accent);
+  font-weight: 650;
+}
+.homeViews span {
+  margin-left: 5px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.homeList {
+  margin-top: 8px;
+}
+.homeList > p {
+  padding-block: 24px;
+  color: var(--quiet);
+}
+.homeList .hubRow {
+  min-height: 54px;
+  height: auto;
+  padding: 12px;
+  gap: 12px;
+  font-size: 15px;
+}
+.homeList .hubQuestion :is(b, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hubQuestion small {
+  margin-top: 4px;
 }
 .weeks {
   display: grid;
@@ -111,7 +163,6 @@
 .weeks i[data-active="true"] {
   background: var(--accent);
 }
-.hubRow,
 .timeline {
   width: 100%;
   text-align: left;
@@ -119,28 +170,43 @@
   border-bottom: 1px solid var(--line);
   font-size: 15px;
 }
+.hubRow {
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  text-align: left;
+  border-radius: var(--radius-small);
+}
+.hubRow span,
+.hubRow b,
+.hubRow small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .hubRow span {
   flex: 1;
+}
+.hubRow span,
+.hubRow b {
   font-weight: 550;
-  -webkit-line-clamp: 3;
+}
+.hubRow b,
+.hubRow small {
+  display: block;
+}
+.hubRow svg,
+.hubRow small {
+  color: var(--quiet);
 }
 .hubRow small {
   font-size: 13px;
-  display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-top: 4px;
-}
-.hubRow svg {
-  color: var(--quiet);
+  font-weight: 450;
 }
 .hubRow:hover,
-.timeline:hover,
-.homeGrowth:hover {
+.timeline:hover {
   background: var(--panel);
-}
-.hubLists > :only-child {
-  grid-column: 1 / -1;
 }
 .growthCounts {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -163,7 +229,6 @@
   margin-bottom: 5px;
 }
 .timeline p,
-.streaming,
 .aux p {
   white-space: pre-wrap;
 }
@@ -204,34 +269,38 @@
   flex: 1 0 auto;
   position: relative;
 }
-.streaming {
-  line-height: 1.75;
-}
-.streaming::after {
+.streaming .prose > :last-child::after {
   content: "▋";
   color: var(--accent);
 }
-@container (max-width:670px) {
-  .hubGrid,
-  .hubLists {
-    grid-template-columns: 1fr;
-    gap: 16px;
+@media (max-height: 950px) {
+  .home {
+    padding-bottom: 12px;
   }
+  .continue {
+    padding: 20px 24px;
+  }
+  .continue p {
+    -webkit-line-clamp: 1;
+  }
+  .continue .actions,
+  .homeViews {
+    margin-top: 16px;
+  }
+}
+@container (max-width:670px) {
   .growthCounts {
     grid-template-columns: 1fr 1fr;
   }
-  .homeGrowth {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    padding: 14px;
+  .continue h1 {
+    font-size: var(--h2-size);
+    line-height: var(--h2-line);
   }
-  .homeGrowth strong {
-    text-align: right;
-    font-size: 20px;
+  .homeList .hubRow {
+    padding-inline: 4px;
+    gap: 8px;
   }
 }
-
 .inlinePicture {
   display: inline-flex;
   vertical-align: middle;

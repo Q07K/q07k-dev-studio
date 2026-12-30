@@ -1,8 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  peerContext,
+  draftOpeningRequest,
+  freshOpeningMode,
+  openingMode,
+  openingRequest,
+  relatedRequest,
+  readResearch,
+  readOpening,
+  directQuestion,
+} from "../src/peerQuestions.ts";
+import {
   addQuestion,
   chatHistory,
+  isPeerThread,
+  peerThread,
+  savedReplies,
   newThread,
   appendCitation,
   citePassage,
@@ -27,6 +41,362 @@ import {
   parseDraft,
   publication,
 } from "../src/model.ts";
+
+test("원고 안에서는 설정과 무관하게 원고 질문으로 시작하고, 새 노트는 기존 선택을 따른다", () => {
+  const context = peerContext(
+    { id: "a", title: "최근 원고", body: "자료" },
+    [],
+    empty(),
+    [],
+  );
+  for (const auto of [false, true, "related"])
+    assert.equal(freshOpeningMode(true, context, auto), "draft");
+  assert.equal(freshOpeningMode(false, context, false), undefined);
+  assert.equal(freshOpeningMode(false, context, "related"), "related");
+  assert.equal(
+    freshOpeningMode(
+      false,
+      peerContext({ id: "x", title: "", body: "" }, [], empty(), []),
+      "related",
+    ),
+    "news",
+  );
+});
+
+test("동료가 원고 중간의 선택과 뒤의 근거를 함께 읽고, 다른 대화와 이미지는 제외한다", () => {
+  const prior = readOpening(
+    "peer-a",
+    "draft",
+    JSON.stringify({ topic: "문서", question: "왜 검색하나요?" }),
+    new Set(),
+  );
+  const draft = {
+    title: "문서 갱신",
+    body:
+      "첫 문단\n" +
+      "가".repeat(2000) +
+      "\n## 중간 주장\n" +
+      "나".repeat(2000) +
+      "\n마지막 근거 ![비공개](private.png) user@example.com https://example.com",
+  };
+  const input = draftOpeningRequest(draft, {
+    opening: prior,
+    threadDrafts: { b: { opening: { ...prior, answer: "직접 넣으면요?" } } },
+    chat: [
+      prior,
+      { question: "비공개 답변", answer: "조언" },
+      directQuestion("peer-x", "직접 쓴 질문?"),
+    ],
+  });
+  assert.deepEqual(input.avoid, ["왜 검색하나요?", "직접 넣으면요?"]);
+  assert.match(input.text, /첫 문단[\s\S]+## 중간 주장[\s\S]+마지막 근거/);
+  assert.doesNotMatch(
+    JSON.stringify(input),
+    /example.com|private.png|비공개|조언|직접 쓴 질문/,
+  );
+  assert.equal(chatHistory([prior])[0].answer, "왜 검색하나요?");
+  assert.equal(prior.peerSource, undefined);
+  assert.deepEqual(
+    draftOpeningRequest(draft, { opening: prior }, [
+      prior,
+      { ...prior, answer: "다른 방식은요?" },
+    ]).avoid,
+    ["왜 검색하나요?", "다른 방식은요?"],
+  );
+  assert.equal(draftOpeningRequest({ title: "", body: "  " }, {}), undefined);
+  const long = draftOpeningRequest(
+    {
+      title: "",
+      body: "시작" + "가".repeat(11000) + "핵심" + "나".repeat(11000) + "끝",
+    },
+    {},
+  );
+  assert.ok(long.text.length <= 16000);
+  assert.match(long.text, /시작[\s\S]+핵심[\s\S]+끝/);
+  for (const question of ["문장을 고치세요.", "이유는요? 대안은요?"])
+    assert.throws(() =>
+      readOpening(
+        "peer-b",
+        "draft",
+        JSON.stringify({ topic: "주제", question }),
+        new Set(),
+      ),
+    );
+});
+
+test("개인 질문은 현재 글과 담은 말을 우선하고 다른 원고 본문과 대화 전체를 보내지 않는다", () => {
+  const active = {
+    id: "a",
+    title: "검색",
+    body: "첫 문장 ![x](private.png)" + "가".repeat(1700) + "끝",
+  };
+  const journal = {
+    ...empty(),
+    studies: {
+      a: {
+        chat: [
+          { question: "개인 대화", savedReply: "담은 문장" },
+          { peerIntro: "study", question: "최근 주제", answer: "이전 질문" },
+        ],
+        keywords: [{ word: "RAG" }],
+      },
+    },
+  };
+  const context = peerContext(
+    active,
+    [{ id: "b", title: "", body: "다른 원고" }],
+    journal,
+    [{ title: "임베딩" }],
+  );
+  assert.equal(openingMode(context, true), "study");
+  const raw = openingRequest("study", () => context);
+  for (const term of [
+    "첫 문장",
+    "끝",
+    "RAG",
+    "임베딩",
+    "담은 문장",
+    "이전 질문",
+  ])
+    assert.ok(raw.includes(term));
+  assert.doesNotMatch(raw, /private.png|개인 대화|다른 원고/);
+  assert.ok(raw.length < 1300);
+  const none = peerContext(
+    { id: "blank", title: "", body: "" },
+    [],
+    empty(),
+    [],
+  );
+  assert.equal(openingMode(none, false), "news");
+  assert.throws(() => openingRequest("study", () => none));
+});
+
+test("목록 밖의 개념과 원고에 없는 연구 용어도 추론한 검색어로 쓸 수 있다", () => {
+  const data = peerContext(
+    {
+      id: "draft",
+      title: "BM25 vs ColBERT",
+      body: "고객명 ABC, 문서마다 단어가 조금씩 다른데 어떡하지?",
+    },
+    [],
+    empty(),
+    [],
+  );
+  assert.equal(openingMode(data, true, "related"), "related");
+  const input = openingRequest("study", () => data);
+  assert.match(input, /BM25 vs ColBERT/);
+  assert.doesNotMatch(input, /late interaction/);
+  const terms = ["BM25", "ColBERT", "late interaction retrieval"];
+  const plan = relatedRequest(JSON.stringify(terms), undefined, "2026-12-20");
+  assert.deepEqual(JSON.parse(JSON.stringify(plan)), {
+    today: "2026-12-20",
+    terms,
+  });
+  assert.doesNotMatch(JSON.stringify(plan), /ABC|고객명|문서/);
+});
+
+test("검색어를 추론할 때 공부한 이유를 참고하고 명시된 연락처와 내부 이름을 가린다", () => {
+  const data = peerContext(
+    {
+      id: "d",
+      title: "검색",
+      body: "회사명: Orchid, 담당자: 홍길동, person@example.com 010-5555-1234",
+    },
+    [],
+    {
+      ...empty(),
+      studies: {
+        d: { keywords: [{ word: "BM25", meaning: "문서 길이 영향" }] },
+      },
+    },
+    [{ title: "ColBERT", body: "토큰별로 비교" }],
+  );
+  const input = openingRequest("study", () => data);
+  assert.match(input, /문서 길이 영향/);
+  assert.match(input, /토큰별로 비교/);
+  assert.doesNotMatch(input, /Orchid|홍길동|example|5555/);
+});
+
+test("검색어 누락, 예상 밖 필드, 주소, 연락처가 있으면 웹 요청을 만들지 않는다", () => {
+  for (const raw of [
+    "[]",
+    "not json",
+    '{"terms":["BM25"],"context":"사내"}',
+    '["org.example.com"]',
+    '["john@example.com"]',
+    '["BM25","/private/data"]',
+  ]) {
+    assert.equal(relatedRequest(raw), undefined);
+  }
+});
+
+test("연결할 원문은 실제로 열었던 주소와 발표일, 구체적인 결과가 필요하다", () => {
+  const paper = {
+    title: "자료",
+    url: "https://example.com/paper",
+    date: "2026-12-08",
+    finding: "검색 결과를 재정렬함",
+  };
+  const read = (patch, urls = [paper.url]) =>
+    readResearch(
+      JSON.stringify({ ...paper, ...patch }),
+      new Set(urls),
+      undefined,
+      Date.parse("2026-12-20"),
+    );
+  assert.deepEqual(read({}), paper);
+  assert.throws(() => read({ finding: "" }));
+  assert.throws(() => read({ date: "2025-12-08" }));
+  assert.throws(() => read({}, []));
+  assert.match(
+    chatHistory([
+      { question: "검색", answer: "언제 쓰나요?", peerSource: read({}) },
+    ])[0].question,
+    /재정렬함/,
+  );
+});
+
+test("최신 자료 검색은 개인 기록을 읽지 않고 최근에 직접 연 원문만 표시한다", () => {
+  const today = "2026-12-20";
+  const previous = directQuestion("peer-1", "비공개 내용?");
+  assert.deepEqual(
+    JSON.parse(openingRequest("news", () => assert.fail(), previous, today)),
+    { today },
+  );
+  const url = "https://example.com/paper";
+  const opened = new Set([url]);
+  const read = (patch) =>
+    readOpening(
+      "peer-1",
+      "news",
+      JSON.stringify({
+        question: "검색 결과가 달라지면요?",
+        topic: "검색",
+        title: "논문 제목",
+        date: today,
+        url,
+        ...patch,
+      }),
+      opened,
+      previous,
+      Date.parse(today),
+    );
+  assert.equal(read().peerSource.url, url);
+  assert.match(chatHistory([read()])[0].question, /논문 제목/);
+  assert.throws(() => read({ url: "https://example.com/other" }));
+  assert.throws(() => read({ date: "2025-01-01" }));
+  assert.throws(() => read({ date: "2027-01-01" }));
+  assert.throws(() => read({ question: "비공개 내용?" }));
+});
+
+test("첫 질문과 내가 한 첫 답을 분리하고 담은 말에는 그 질문을 연결한다", () => {
+  const first = readOpening(
+    "peer-1",
+    "study",
+    JSON.stringify({ topic: "LLM", question: "학습할 때 뭘 먼저 봤어요?" }),
+    new Set(),
+  );
+  const chat = [
+    first,
+    { question: "토크나이저부터 봤어요", id: "a", savedReply: "토크나이저" },
+  ];
+  assert.deepEqual(savedReplies(chat), [
+    { asked: first.answer, text: "토크나이저", id: "a" },
+  ]);
+  assert.deepEqual(chatHistory(chat), [
+    { question: first.question, answer: first.answer },
+  ]);
+});
+
+test("직접 적은 질문은 배경이나 의도를 덧붙이지 않고 초안과 함께 복원한다", () => {
+  const question = "LLM 직접 처음부터 학습해보신분?";
+  const opening = directQuestion("peer-1", question);
+  assert.equal(opening.answer, question);
+  assert.equal(directQuestion("peer-1", "LLM 학습"), undefined);
+  const prior = {
+    ...initialStudy,
+    activeThread: "peer-1",
+    opening,
+    message: "저는",
+  };
+  const next = { ...prior, ...switchThread(prior, "main") };
+  assert.equal(next.opening, undefined);
+  const back = switchThread(next, "peer-1");
+  assert.deepEqual(back.opening, opening);
+  assert.equal(back.message, "저는");
+});
+
+test("답을 쓰기 전 대화를 옮겨도 직접 가져오거나 생성한 질문은 기록에 남는다", () => {
+  for (const opening of [
+    directQuestion("peer-1", "보캡은 어떻게 정했어요?"),
+    readOpening(
+      "peer-1",
+      "study",
+      JSON.stringify({ topic: "보캡", question: "처음부터 학습했어요?" }),
+      new Set(),
+    ),
+    { peerIntro: true, question: "기존 예시", answer: "예시 질문" },
+  ]) {
+    const prior = { ...initialStudy, activeThread: "peer-1", opening };
+    const next = { ...prior, ...switchThread(prior, "main") };
+    const history = new Map(threadOptions(next));
+    if (opening.peerIntro !== true) {
+      assert.match(history.get("peer-1"), /보캡/);
+      assert.deepEqual(switchThread(next, "peer-1").opening, opening);
+    } else {
+      assert.equal(history.has("peer-1"), false);
+    }
+  }
+});
+
+test("동료 대화는 일반 대화의 인용과 전송 전 입력을 가져오지 않는다", () => {
+  const thread = peerThread("test");
+  const study = { ...initialStudy, message: "작성 중", quote: "인용" };
+  const peer = { ...study, ...switchThread(study, thread) };
+  assert.equal(isPeerThread(peer.activeThread), true);
+  assert.equal(peer.message, undefined);
+  assert.equal(peer.quote, undefined);
+  const back = switchThread(peer, "main");
+  assert.equal(back.message, "작성 중");
+  assert.equal(back.quote, "인용");
+  assert.equal(isPeerThread(back.activeThread), false);
+});
+
+test("동료 대화도 최근 여섯 문답을 따라가고 담은 말을 별도로 보내지 않는다", () => {
+  const turns = Array.from({ length: 9 }, (_, i) => ({
+    question: String(i),
+    answer: "대답",
+    savedReply: "메모",
+  }));
+  const context = chatHistory([{ question: "취소됨" }, ...turns]);
+  assert.deepEqual(
+    context.map((t) => t.question),
+    ["3", "4", "5", "6", "7", "8"],
+  );
+  assert.equal("savedReply" in context[0], false);
+});
+
+test("선택한 내 말에 앞서 동료가 보낸 질문을 연결한다", () => {
+  const turns = [
+    { id: "1", question: "규정 변경", answer: "무엇을 바꾸나요?" },
+    {
+      id: "2",
+      question: "문서를 바꿔요.",
+      error: "취소됨",
+      savedReply: "문서",
+    },
+    {
+      id: "3",
+      question: "문서를 갱신해요.",
+      answer: "알겠어요.",
+      savedReply: "갱신해요.",
+    },
+  ];
+  assert.deepEqual(savedReplies(turns), [
+    { id: "2", asked: "무엇을 바꾸나요?", text: "문서" },
+    { id: "3", asked: "무엇을 바꾸나요?", text: "갱신해요." },
+  ]);
+});
 
 const body =
   "청크 크기를 비교했다.\n\n긴 문맥이 필요한 경우\n\n판단을 보류한다.";
@@ -222,7 +592,8 @@ test("legacy turns stay linked, a new thread sends no other history, drafts roun
 
 test("a pasted log leaves the actual question visible and the transcript unchanged", () => {
   const log = "첫 문단\n\n둘째 문단";
-  const question = "```text\n" + log + "\n```\n\n어떤 근거가 필요할까?\n다음 문장";
+  const question =
+    "```text\n" + log + "\n```\n\n어떤 근거가 필요할까?\n다음 문장";
   const chat = [{ id: "a", question, answer: "답변" }];
   assert.deepEqual(promptPreview(question), {
     excerpt: log,

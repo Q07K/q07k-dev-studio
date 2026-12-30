@@ -1,3 +1,4 @@
+import { GuideButton } from "./Guide";
 import { invalidateLimits } from "./limitsStore";
 import { imageBlock, words } from "./learning";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,11 @@ export function ArtworkImage({
   );
 }
 type Review = {
+  reading?: {
+    added: [string, string][];
+    removed: [string, string][];
+    upgraded: string[];
+  };
   markdown: string;
   files: string[];
   deleted: string[];
@@ -64,12 +70,14 @@ type Review = {
 };
 const url = "https://q07k.github.io/q07k-dev-blog/posts/";
 const label = {
+  paths: "연결만 반영",
   create: "공개 발행",
   update: "수정 반영",
   move: "주소 변경",
   remove: "공개 삭제",
 };
 export function BlogDialog({
+  reading,
   tool,
   initialScene,
   thumbnail,
@@ -81,6 +89,7 @@ export function BlogDialog({
   flush,
 }: {
   tool: "images" | "publish";
+  reading: import("./topics").PublicReading;
   initialScene: string;
   thumbnail: boolean;
   knownTags: string[];
@@ -173,7 +182,7 @@ export function BlogDialog({
       async () => {
         if (!(await flush()))
           throw Error("원고 저장에 실패했습니다. 저장 상태를 확인하세요.");
-        const change = publicationChange(draft, action, address);
+        const change = publicationChange(draft, action, address, reading);
         if (!review) {
           setReview(await invoke<Review>("review_post", { change }));
           setConfirmed(false);
@@ -230,6 +239,12 @@ export function BlogDialog({
                     ? "공개 글 수정"
                     : label[action]}
         </h2>
+        {!images && (
+          <GuideButton
+            chapter="publish"
+            section={review ? 2 : action === "create" ? 1 : 0}
+          />
+        )}
         <Button
           size="icon"
           aria-label="닫기"
@@ -362,7 +377,7 @@ export function BlogDialog({
                 {published ? "글 주소" : "삭제 요청한 주소"} · {url}
                 {record.slug}/
               </p>
-              <small>커밋 {record.sha}</small>
+              <small>커밋 {record.pathsSha ?? record.sha}</small>
             </div>
           </div>
           <p role="status">
@@ -379,7 +394,7 @@ export function BlogDialog({
                 void task("배포 확인 중…", async () =>
                   setDeployment(
                     await invoke<string>("deployment_status", {
-                      sha: record.sha,
+                      sha: record.pathsSha ?? record.sha,
                     }),
                   ),
                 )
@@ -411,8 +426,24 @@ export function BlogDialog({
                 <PencilLine />글 수정
               </Button>
               <span>
-                현재 원고와 요약, 태그, 이미지를 같은 주소에 반영합니다.
+                현재 원고와 요약, 태그, 이미지와 이어 읽기를 반영합니다.
               </span>
+              {reading && (
+                <>
+                  <Button
+                    variant="outline"
+                    disabled={working}
+                    onClick={() => select("paths")}
+                  >
+                    <Link2 />
+                    연결만 반영
+                  </Button>
+                  <span>
+                    공개 본문은 그대로 두고 이 글에서 오가는 이어 읽기만
+                    바꿉니다.
+                  </span>
+                </>
+              )}
               <Button
                 variant="outline"
                 disabled={working}
@@ -448,7 +479,17 @@ export function BlogDialog({
       ) : (
         action && (
           <>
-            {action === "move" || action === "remove" ? (
+            {action === "paths" ? (
+              <div className="publishSummary">
+                <div>
+                  <strong>이어 읽기 · /posts/{published?.slug}/</strong>
+                  <p>
+                    글 관계도에서 연결한 글 중 발행된 글만 반영합니다. 원고와
+                    이미지의 수정 내용은 보내지 않습니다.
+                  </p>
+                </div>
+              </div>
+            ) : action === "move" || action === "remove" ? (
               <div className="toolStack">
                 <div className="publishSummary">
                   <div>
@@ -474,7 +515,8 @@ export function BlogDialog({
                   {action === "move"
                     ? "공개된 원문을 그대로 옮깁니다. 기존 주소는 연결되지 않으며 새 주소에 이전 댓글이 표시되지 않을 수 있습니다."
                     : "배포 후 블로그에서 글과 주소가 사라집니다. Studio 원고, 공개 이미지, Git 기록과 댓글은 남습니다."}{" "}
-                  다른 글에서 이 주소를 연결했다면 링크를 먼저 정리하세요.
+                  이어 읽기는 자동으로 정리됩니다. 본문에 직접 넣은 링크는 따로
+                  확인하세요.
                 </p>
               </div>
             ) : (
@@ -509,6 +551,35 @@ export function BlogDialog({
                     글은 제외합니다.
                   </p>
                 )}
+                {review.reading &&
+                  review.reading.added.length + review.reading.removed.length >
+                    0 && (
+                    <div className="publishSummary">
+                      <div>
+                        <strong>
+                          블로그 이어 읽기 · 화살표 방향으로 이동합니다
+                        </strong>
+                        <ul>
+                          {review.reading.removed.map(([from, to]) => (
+                            <li key={`-${from}/${to}`}>
+                              해제 · {from} → {to}
+                            </li>
+                          ))}
+                          {review.reading.added.map(([from, to]) => (
+                            <li key={`+${from}/${to}`}>
+                              추가 · {from} → {to}
+                            </li>
+                          ))}
+                        </ul>
+                        {review.reading.upgraded.length > 0 && (
+                          <p>
+                            첫 연결을 표시하기 위해 블로그 글 화면과 스타일도
+                            함께 업데이트합니다. 변경 파일을 확인하세요.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 <details open>
                   <summary>
                     변경 파일 {review.files.length + review.deleted.length}개
@@ -519,15 +590,18 @@ export function BlogDialog({
                     ))}
                     {review.files.map((f) => (
                       <li key={f}>
-                        {action === "update" && f.startsWith("src/posts/")
+                        {review.reading?.upgraded.includes(f) ||
+                        (action === "update" && f.startsWith("src/posts/"))
                           ? "수정"
-                          : "추가"}{" "}
+                          : f === "src/_data/readingPaths.json"
+                            ? "이어 읽기"
+                            : "추가"}{" "}
                         · {f}
                       </li>
                     ))}
                   </ul>
                 </details>
-                <pre>{review.markdown}</pre>
+                {action !== "paths" && <pre>{review.markdown}</pre>}
                 <div className="artStrip">
                   {review.files
                     .filter((f) => f.startsWith("src/assets/studio-"))
@@ -547,11 +621,13 @@ export function BlogDialog({
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   />
-                  {action === "remove"
-                    ? "위 주소와 공개 원문을 확인했습니다. 블로그에서 이 글을 내립니다."
-                    : action === "move"
-                      ? "두 주소를 확인했습니다. 기존 주소를 삭제하고 새 주소로 배포합니다."
-                      : "본문과 첨부 파일을 확인했습니다. 공개 저장소에 커밋하고 배포를 시작합니다."}
+                  {action === "paths"
+                    ? "위 연결과 변경 파일을 확인했습니다. 공개 저장소에 반영합니다."
+                    : action === "remove"
+                      ? "위 주소와 공개 원문을 확인했습니다. 블로그에서 이 글을 내립니다."
+                      : action === "move"
+                        ? "두 주소를 확인했습니다. 기존 주소를 삭제하고 새 주소로 배포합니다."
+                        : "본문과 첨부 파일을 확인했습니다. 공개 저장소에 커밋하고 배포를 시작합니다."}
                 </label>
               </div>
             ) : action === "move" ? (
@@ -570,7 +646,8 @@ export function BlogDialog({
                 </small>
               </label>
             ) : (
-              action !== "remove" && (
+              action !== "remove" &&
+              action !== "paths" && (
                 <div className="toolStack">
                   {action === "create" && (
                     <>
@@ -617,7 +694,11 @@ export function BlogDialog({
                       onChange={(e) => patch({ topics: e.target.value })}
                     />
                   </label>
-                  <small>본문 공개 · 학습 키워드와 개인 기록 제외</small>
+                  <small>
+                    {reading &&
+                      "공개된 글끼리만 글 끝에 이어 읽기가 표시됩니다. "}
+                    학습 키워드와 개인 기록은 제외합니다.
+                  </small>
                 </div>
               )
             )}

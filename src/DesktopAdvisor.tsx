@@ -1,0 +1,1100 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  Scan,
+  MessagesSquare,
+  SquarePen,
+  Search,
+  UsersRound,
+  X,
+  ArrowUp,
+  ArrowUpRight,
+  ArrowLeft,
+  ImagePlus,
+  Square,
+  Sparkles,
+} from "./icons";
+import { Markdown } from "./Markdown";
+import {
+  desktopChannel,
+  type DesktopAction,
+  type DesktopChange,
+  type DesktopRecord,
+  type Target,
+} from "./desktopRecords";
+import {
+  buttons,
+  clamp,
+  gripRaster,
+  gripBounds,
+  home,
+  locate,
+  mask,
+  normals,
+  parseSpot,
+  physical,
+  safeSpot,
+  type Point,
+  type Rect,
+} from "./edgeMenu";
+import {
+  desktopMotion,
+  paintDesktopMotion,
+  type DesktopPose,
+  type DesktopMotion,
+} from "./desktopLiquid";
+import "./desktopAdvisor.css";
+
+const channel = new BroadcastChannel(desktopChannel);
+function call<T = void>(action: DesktopAction): Promise<T> {
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    function cleanup() {
+      clearTimeout(timer);
+      channel.removeEventListener("message", receive);
+    }
+    function receive({ data }: MessageEvent) {
+      if (data.id !== id) return;
+      cleanup();
+      if (data.error) reject(Error(data.error));
+      else resolve(data.value);
+    }
+    const timer = setTimeout(
+      () => {
+        cleanup();
+        reject(
+          Error("Studio 응답을 확인하지 못했어요. 내 기록을 확인해 주세요."),
+        );
+      },
+      action.kind === "send" ? 195000 : 10000,
+    );
+    channel.addEventListener("message", receive);
+    channel.postMessage({ id, action });
+  });
+}
+const menuItems = [
+  ["capture", "영역 캡처", Scan],
+  ["history", "대화 이어가기", MessagesSquare],
+  ["memo", "빠른 메모", SquarePen],
+  ["search", "내 기록 찾기", Search],
+  ["peer", "동료에게 설명", UsersRound],
+] as const;
+type Mode = (typeof menuItems)[number][0] | "chat" | "read";
+const preference = "desktop-advisor-position";
+type Drag = {
+  start: Point;
+  origin: Point;
+  time: number;
+  moved: boolean;
+  free: boolean;
+  pointer: number;
+  edge: number;
+};
+const point = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
+function selection(start: Point, end: Point): Rect {
+  return [
+    Math.min(start.x, end.x),
+    Math.min(start.y, end.y),
+    Math.max(start.x, end.x),
+    Math.max(start.y, end.y),
+  ];
+}
+function targetOf(item?: DesktopRecord): Target | undefined {
+  return item && { id: item.id, thread: item.thread, library: item.library };
+}
+function preview(file: File) {
+  return createImageBitmap(file).then((bitmap) => {
+    try {
+      const canvas = document.createElement("canvas"),
+        scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas
+        .getContext("2d")!
+        .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png");
+    } finally {
+      bitmap.close();
+    }
+  });
+}
+
+export function DesktopAdvisor() {
+  const [savedSpot, setSpot] = useState(() =>
+    parseSpot(localStorage.getItem(preference)),
+  );
+  const [blocked, setBlocked] = useState<number[] | null>(null);
+  const spot = safeSpot(savedSpot, blocked ?? []);
+  const [size, setSize] = useState(() => [innerWidth, innerHeight]);
+  const [w, h] = size;
+  const [expanded, expand] = useState(false),
+    [moving, setMoving] = useState(false);
+  const [pose, setPose] = useState<DesktopPose>();
+  const physics = useRef<DesktopMotion | null>(null);
+  const layers = useRef(new Map<number, HTMLCanvasElement>());
+  const lastShape = useRef("");
+  const priorInk = useRef<Rect[]>([]);
+  const [hover, setHover] = useState(-1);
+  const [mode, setMode] = useState<Mode>("chat"),
+    [shown, show] = useState(false);
+  const [items, setItems] = useState<DesktopRecord[]>([]),
+    [record, setRecord] = useState<DesktopRecord>();
+  const [term, setTerm] = useState(""),
+    [memo, setMemo] = useState(""),
+    [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(""),
+    [error, setError] = useState(""),
+    [image, setImage] = useState("");
+  const [cut, setCut] = useState<Rect>(),
+    [capturing, capture] = useState(false);
+  const cutStart = useRef<Point | null>(null),
+    drag = useRef<Drag | null>(null),
+    frame = useRef(0);
+  const grip = useRef<HTMLButtonElement>(null),
+    panel = useRef<HTMLElement>(null),
+    list = useRef<HTMLDivElement>(null);
+  const upload = useRef<HTMLInputElement>(null);
+  const edge = pose?.state.edge ?? spot.edge;
+  const { x, y } = pose?.state.grip ?? locate(spot, w, h);
+  const positions = buttons(edge);
+  // Keep the panel and its 4px shadow below the top strip painted by Windows.
+  const panelTop = 40;
+  const pw = Math.min(398, w - 24),
+    ph = Math.min(556, h - panelTop - 12);
+  const left = clamp(x < w / 2 ? x + 42 : x - pw - 42, 12, w - pw - 12),
+    top = clamp(y - ph / 2, panelTop, h - ph - 12);
+  const visible = shown && !capturing;
+  const fail = (e: unknown) =>
+    setError(String(e instanceof Error ? e.message : e));
+  function collapse() {
+    expand(false);
+    setHover(-1);
+  }
+  function dismiss() {
+    collapse();
+    show(false);
+    capture(false);
+    cutStart.current = null;
+    setCut(undefined);
+  }
+  function cancelDrag() {
+    cancelAnimationFrame(frame.current);
+    drag.current = null;
+    physics.current = null;
+    setMoving(false);
+    setPose(undefined);
+  }
+  // Check before showing the transparent window, then follow changes even
+  // while Studio is hidden. Moving a taskbar need not resize the WebView.
+  useEffect(() => {
+    let current: number[] | undefined,
+      generation = 0;
+    function apply(next: number[]) {
+      if (current?.join() === next.join()) return;
+      current = next;
+      cancelDrag();
+      collapse();
+      setBlocked(next);
+    }
+    async function refresh() {
+      const id = ++generation;
+      try {
+        const next = await invoke<number[]>("advisor_edges");
+        if (id === generation) apply(next);
+      } catch {
+        // Stay usable as a floating circle if the first lookup fails.
+        if (id === generation && !current) apply([0, 1, 2, 3]);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 3000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pointerdown", refresh);
+    const stop = listen<number[]>("advisor-reset", ({ payload }) => {
+      generation++;
+      apply(payload);
+      cancelDrag();
+      dismiss();
+      setSpot(home);
+    });
+    return () => {
+      cancelAnimationFrame(frame.current);
+      generation++;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pointerdown", refresh);
+      void stop.then((fn) => fn());
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!blocked || blocked.length === 4) return;
+    if (spot !== savedSpot) setSpot(spot);
+    localStorage.setItem(preference, JSON.stringify(spot));
+  }, [blocked, savedSpot, spot]);
+  useEffect(() => {
+    function close() {
+      cancelDrag();
+      dismiss();
+    }
+    function resize() {
+      cancelDrag();
+      setSize([innerWidth, innerHeight]);
+    }
+    function blur() {
+      collapse();
+      if (drag.current) cancelDrag();
+      if (!cutStart.current) capture(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !e.isComposing) {
+        if (capturing) {
+          capture(false);
+          setCut(undefined);
+          cutStart.current = null;
+        } else close();
+      }
+    }
+    const stop = listen("advisor-dismiss", close);
+    window.addEventListener("resize", resize);
+    window.addEventListener("blur", blur);
+    window.addEventListener("keydown", escape);
+    return () => {
+      void stop.then((fn) => fn());
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [capturing]);
+
+  const g = gripBounds(x, y, edge, w, h);
+  if (edge >= 0 && pose?.state.mode === "settle") {
+    const depth = 6 + 48 * Math.max(0, 1 - pose.state.clock / 0.19);
+    if (edge === 0) g[2] = depth;
+    if (edge === 1) g[0] = w - depth;
+    if (edge === 2) g[3] = depth;
+    if (edge === 3) g[1] = h - depth;
+  }
+  const folded = !capturing && !moving && !expanded && !pose && edge >= 0;
+  const ratio = devicePixelRatio;
+  const surface = useRef<HTMLCanvasElement>(null);
+  const raster = useMemo(
+    () => (capturing || pose ? null : gripRaster(x, y, edge, ratio)),
+    [x, y, edge, ratio, pose, capturing],
+  );
+  useLayoutEffect(() => {
+    if (raster)
+      surface.current
+        ?.getContext("2d")
+        ?.putImageData(
+          new ImageData(raster.data, raster.width, raster.height),
+          0,
+          0,
+        );
+  }, [raster]);
+  const rects: Rect[] =
+    capturing || moving
+      ? [[0, 0, w, h]]
+      : folded
+        ? []
+        : [expanded ? mask(x, y, edge, true) : g];
+  if (visible) rects.push([left - 4, top - 4, left + pw + 4, top + ph + 4]);
+  if (expanded && hover >= 0) {
+    const { dx, dy } = positions[hover],
+      cx = x + dx,
+      cy = y + dy;
+    if (edge >= 2) rects.push([cx - 85, cy - 74, cx + 85, cy + 74]);
+    else
+      rects.push(
+        cx > w / 2
+          ? [cx - 164, cy - 22, cx, cy + 22]
+          : [cx, cy - 22, cx + 164, cy + 22],
+      );
+  }
+  const signature = JSON.stringify([
+    ...(folded && raster ? raster.strips : []),
+    ...rects.map((r) => physical(r, ratio)),
+  ]);
+  const ready = blocked !== null;
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const regions: Rect[] = JSON.parse(signature);
+    const ink = pose
+      ? paintDesktopMotion(pose, layers.current, ratio, moving).map((r) =>
+          physical(r, ratio),
+        )
+      : [];
+    // Windows can apply its clip a frame ahead of WebView composition.
+    // Leave room for the last image too, especially during a fast throw.
+    if (pose && !moving) regions.push(...ink, ...priorInk.current);
+    priorInk.current = ink;
+    const key = JSON.stringify(regions);
+    if (lastShape.current === key) return;
+    lastShape.current = key;
+    void invoke("advisor_shape", { rects: regions }).catch((e) => {
+      if (lastShape.current === key) lastShape.current = "";
+      fail(e);
+    });
+  }, [signature, ready, pose, moving, ratio]);
+  useEffect(() => {
+    if (!visible && !capturing) return;
+    void invoke("advisor_focus")
+      .then(() =>
+        panel.current
+          ?.querySelector<HTMLInputElement>("textarea,input[type=search]")
+          ?.focus(),
+      )
+      .catch(fail);
+  }, [visible, capturing, mode]);
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [record, busy, visible]);
+  const finding = mode === "history" || mode === "search";
+  const recordId = record?.id,
+    thread = record?.thread;
+  const waiting = !!record?.pending || (!!thread && !record?.turns);
+  useEffect(() => {
+    if (!visible || busy || (!finding && (!recordId || !thread))) return;
+    // Read the selected thread again on entry and at both ends of a turn.
+    // A late response must never change the newly selected conversation.
+    let generation = 0;
+    let latest: DesktopChange["progress"];
+    async function refresh() {
+      const token = ++generation;
+      try {
+        if (finding) {
+          const rows = await call<DesktopRecord[]>({
+            kind: "find",
+            chats: mode === "history",
+            term,
+          });
+          if (generation === token) setItems(rows);
+        } else if (recordId && thread) {
+          const result = await call<DesktopRecord | undefined>({
+            kind: "read",
+            target: { id: recordId, thread },
+          });
+          if (generation !== token) return;
+          if (!result) throw Error("이 기록을 찾지 못했어요.");
+          if (latest && latest.request === result.pending?.request)
+            result.pending = latest;
+          setRecord(result);
+        }
+      } catch (e) {
+        if (generation === token) fail(e);
+      }
+    }
+    function receive({ data }: MessageEvent<{ change?: DesktopChange }>) {
+      const change = data.change;
+      if (
+        !change ||
+        (!finding && (recordId !== change.id || thread !== change.thread))
+      )
+        return;
+      if (change.progress) {
+        if (finding) return;
+        const progress = change.progress;
+        latest = progress;
+        setRecord((current) =>
+          current?.pending?.request === progress.request
+            ? { ...current, pending: progress }
+            : current,
+        );
+      } else {
+        latest = undefined;
+        void refresh();
+      }
+    }
+    channel.addEventListener("message", receive);
+    const timer = setTimeout(refresh, finding && term ? 100 : 0);
+    return () => {
+      generation++;
+      clearTimeout(timer);
+      channel.removeEventListener("message", receive);
+    };
+  }, [visible, busy, finding, mode, term, recordId, thread]);
+
+  function openMenu() {
+    if (!drag.current && !capturing && !shown && !pose) expand(true);
+  }
+  function animate(now: number) {
+    const run = physics.current;
+    if (!run) return;
+    const next = run.step(now);
+    if (next.state.mode === "idle") {
+      setSpot(run.spot());
+      physics.current = null;
+      setPose(undefined);
+      // WebView2 can keep a stale :hover when the window region shrinks
+      // under the pointer. Only a new enter or move should open the menu.
+      return;
+    }
+    setPose(next);
+    frame.current = requestAnimationFrame(animate);
+  }
+  function beginDrag(d: Drag) {
+    d.moved = true;
+    collapse();
+    show(false);
+    setMoving(true);
+    const run = (physics.current ??= desktopMotion(
+      w,
+      h,
+      { ...d.origin, edge: d.edge },
+      blocked ?? [],
+    ));
+    d.origin = run.press(d.time);
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(animate);
+  }
+  function start(e: PointerEvent<HTMLButtonElement>) {
+    if (e.button !== 0 || drag.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const d: Drag = {
+      start: point(e),
+      origin: { x, y },
+      moved: false,
+      pointer: e.pointerId,
+      free: edge < 0,
+      edge,
+      time: e.timeStamp,
+    };
+    drag.current = d;
+    // Catch a travelling or merging drop immediately, even before the
+    // pointer travels far enough to distinguish a drag from a click.
+    if (physics.current) beginDrag(d);
+  }
+  function move(e: PointerEvent<HTMLButtonElement>) {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    if (
+      !d.moved &&
+      Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4
+    )
+      return;
+    if (!d.moved) beginDrag(d);
+    const run = physics.current!;
+    const [nx, ny] = normals[d.edge] ?? [0, 0];
+    const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
+    // Pointer-up can be the only sample after a fast flick. Identical
+    // coordinates do not reset the stationary time in the velocity fit.
+    for (const sample of [...samples, e.nativeEvent]) {
+      const dx = sample.clientX - d.start.x,
+        dy = sample.clientY - d.start.y;
+      if (!d.free && dx * nx + dy * ny >= 68) d.free = true;
+      const p =
+        d.free && d.edge >= 0
+          ? { x: sample.clientX, y: sample.clientY }
+          : { x: d.origin.x + dx, y: d.origin.y + dy };
+      run.move(p, sample.timeStamp);
+    }
+  }
+  function release(e: PointerEvent<HTMLButtonElement>) {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    move(e);
+    drag.current = null;
+    setMoving(false);
+    if (!d.moved) {
+      if (e.pointerType === "touch" && !expanded) openMenu();
+      else activate("chat");
+      return;
+    }
+    const run = physics.current!;
+    const next = run.release(e.timeStamp);
+    setPose(next);
+    setSpot(run.spot());
+  }
+
+  function activate(next: Mode) {
+    collapse();
+    if (busy) {
+      show(true);
+      return;
+    }
+    setError("");
+    setTerm("");
+    setItems([]);
+    if (next === "capture") {
+      if (mode !== "chat") {
+        setRecord(undefined);
+        setDraft("");
+        setMode("chat");
+      }
+      capture(true);
+      return;
+    }
+    if (next === "chat" && shown) {
+      dismiss();
+      return;
+    }
+    if (next !== mode || next === "chat" || next === "peer") {
+      if ((!draft && !image) || next !== mode) {
+        setDraft("");
+        setImage("");
+        setRecord(undefined);
+      }
+    }
+    setMode(next);
+    show(true);
+  }
+  async function finishCut(e: PointerEvent<HTMLDivElement>) {
+    if (!cutStart.current) return;
+    const area = selection(cutStart.current, point(e));
+    cutStart.current = null;
+    if (area[2] - area[0] < 4 || area[3] - area[1] < 4) {
+      setCut(undefined);
+      return;
+    }
+    const rect = physical(area, devicePixelRatio);
+    rect[2] = Math.min(rect[2], Math.round(w * devicePixelRatio));
+    rect[3] = Math.min(rect[3], Math.round(h * devicePixelRatio));
+    try {
+      setImage(await invoke<string>("advisor_capture", { rect }));
+      setError("");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setCut(undefined);
+      capture(false);
+      show(true);
+    }
+  }
+  async function read(item: DesktopRecord) {
+    try {
+      const result = item.thread
+        ? item
+        : await call<DesktopRecord>({
+            kind: "read",
+            target: targetOf(item)!,
+          });
+      if (!result) throw Error("이 기록을 찾지 못했어요.");
+      setRecord(result);
+      setDraft("");
+      setImage("");
+      setError("");
+      setMode(result.thread ? (result.peer ? "peer" : "chat") : "read");
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function send() {
+    if (busy || waiting) return;
+    const note = mode === "memo",
+      request = crypto.randomUUID();
+    const question =
+      draft.trim() || (image ? "첨부한 화면을 설명해 주세요." : "");
+    if (note ? !memo.trim() : !question) return;
+    setError("");
+    setBusy(request);
+    try {
+      const result = await call<DesktopRecord>(
+        note
+          ? { kind: "memo", text: memo }
+          : {
+              kind: "send",
+              input: {
+                request,
+                question,
+                peer: mode === "peer",
+                target: targetOf(record),
+                image: image.split(",")[1],
+              },
+            },
+      );
+      setRecord(result);
+      if (note) {
+        setMemo("");
+        setMode("read");
+      } else if (!result.turns?.at(-1)?.error) {
+        setDraft("");
+        setImage("");
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  function attach(dt: DataTransfer, drop = false) {
+    if (busy) return;
+    const file = dt.files[0];
+    if (!drop && !file) return;
+    const text = dt.getData("text/plain") || dt.getData("text/uri-list");
+    if (mode !== "chat" || !shown) {
+      setMode("chat");
+      setRecord(undefined);
+      setImage("");
+      setDraft("");
+    }
+    collapse();
+    show(true);
+    setError("");
+    if (file) {
+      if (
+        !/^image\/(png|jpeg|webp|gif)$/.test(file.type) ||
+        file.size > 16 * 1024 * 1024
+      ) {
+        fail("16MB 이하의 이미지 파일을 선택해 주세요.");
+        return;
+      }
+      void preview(file).then(setImage).catch(fail);
+    } else if (text) setDraft((old) => old + text);
+  }
+  const title =
+    mode === "chat"
+      ? "Advisor"
+      : mode === "read"
+        ? "기록"
+        : menuItems.find(([key]) => key === mode)?.[1];
+  const note = mode === "memo";
+  const body = note ? memo : draft;
+  return (
+    <div
+      className="da"
+      data-motion={pose?.state.mode ?? "idle"}
+      data-edge={edge}
+      onContextMenu={(e) => {
+        if (!(e.target as Element).closest("textarea,input"))
+          e.preventDefault();
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        attach(e.dataTransfer, true);
+      }}
+      onMouseLeave={() => {
+        if (!drag.current) collapse();
+      }}
+      onPointerDown={(e) => {
+        if (expanded && e.target === e.currentTarget) collapse();
+      }}
+      onMouseMove={(e) => {
+        if (drag.current || shown || capturing) return;
+        // A desktop selection can cross the grip with the mouse held down.
+        // Only a drag that started on the grip belongs to Advisor.
+        if (e.buttons) {
+          if (expanded) collapse();
+          return;
+        }
+        if (
+          !expanded &&
+          e.clientX >= g[0] &&
+          e.clientX <= g[2] &&
+          e.clientY >= g[1] &&
+          e.clientY <= g[3]
+        )
+          openMenu();
+        if (expanded && Math.hypot(e.clientX - x, e.clientY - y) > 131)
+          collapse();
+      }}
+    >
+      {!capturing && (
+        <>
+          {pose?.tiles.map(({ side, box: [l, t, r, b] }) => (
+            <canvas
+              key={side}
+              ref={(c) => {
+                if (c) layers.current.set(side, c);
+                else layers.current.delete(side);
+              }}
+              className={
+                side >= 0
+                  ? "da-wave"
+                  : edge < 0
+                    ? "da-shape da-ball"
+                    : "da-shape"
+              }
+              aria-hidden="true"
+              style={{ left: l, top: t, width: r - l, height: b - t }}
+            />
+          ))}
+          {raster && (
+            <canvas
+              ref={surface}
+              className={edge < 0 ? "da-shape da-ball" : "da-shape"}
+              aria-hidden="true"
+              width={raster.width}
+              height={raster.height}
+              style={{
+                left: raster.left / ratio,
+                top: raster.top / ratio,
+                width: raster.width / ratio,
+                height: raster.height / ratio,
+              }}
+            />
+          )}
+          <button
+            ref={grip}
+            className="da-grip"
+            aria-label="Advisor 새 질문"
+            aria-expanded={expanded}
+            style={{
+              left: g[0],
+              top: g[1],
+              width: g[2] - g[0],
+              height: g[3] - g[1],
+            }}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== "touch" && !e.buttons) openMenu();
+            }}
+            onPointerDown={start}
+            onPointerMove={move}
+            onPointerUp={release}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={() => {
+              if (drag.current) cancelDrag();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                openMenu();
+                requestAnimationFrame(() =>
+                  document.querySelector<HTMLButtonElement>(".da-orb")?.focus(),
+                );
+              }
+              if (e.key === " ") {
+                e.preventDefault();
+                if (!e.repeat) {
+                  cancelDrag();
+                  setSpot(edge < 0 ? home : { x: 0.66, y: 0.5, edge: -1 });
+                  collapse();
+                }
+              }
+            }}
+            onClick={(e) => {
+              if (!e.detail) activate("chat");
+            }}
+          />
+          <div
+            className={"da-fan" + (expanded ? " open" : "")}
+            hidden={moving || !!pose}
+            style={{ left: x, top: y }}
+          >
+            {menuItems.map(([id, label, Icon], i) => {
+              const { dx, dy, lag } = positions[i];
+              const dir =
+                edge === 2
+                  ? "down"
+                  : edge === 3
+                    ? "up"
+                    : x + dx > w / 2
+                      ? "left"
+                      : "right";
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={label}
+                  className="da-orb"
+                  style={
+                    {
+                      "--dx": dx + "px",
+                      "--dy": dy + "px",
+                      "--lag": lag + "ms",
+                    } as CSSProperties
+                  }
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(-1)}
+                  onFocus={() => setHover(i)}
+                  onBlur={() => setHover(-1)}
+                  onClick={() => activate(id)}
+                >
+                  <Icon />
+                  {hover === i && <span className={dir}>{label}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {capturing && (
+        <div
+          className="da-cut"
+          onPointerDown={(e) => {
+            if (e.button !== 0) {
+              dismiss();
+              return;
+            }
+            cutStart.current = point(e);
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            if (cutStart.current) setCut(selection(cutStart.current, point(e)));
+          }}
+          onPointerUp={finishCut}
+          onPointerCancel={dismiss}
+        >
+          {cut ? (
+            <div
+              style={{
+                left: cut[0],
+                top: cut[1],
+                width: cut[2] - cut[0],
+                height: cut[3] - cut[1],
+              }}
+            />
+          ) : (
+            <strong>캡처할 영역을 드래그하세요 · Esc 취소</strong>
+          )}
+        </div>
+      )}
+      {visible && (
+        <aside
+          className="da-panel"
+          ref={panel}
+          style={{ top, left, width: pw, height: ph }}
+          aria-label={title}
+        >
+          <header>
+            {record && !busy ? (
+              <button
+                aria-label="목록으로"
+                onClick={() => activate(record.thread ? "history" : "search")}
+              >
+                <ArrowLeft />
+              </button>
+            ) : (
+              <Sparkles />
+            )}
+            <strong>{title}</strong>
+            <button
+              className="da-studio"
+              onClick={() =>
+                void call({ kind: "open", target: targetOf(record) })
+                  .then(dismiss)
+                  .catch(fail)
+              }
+            >
+              Studio 열기 <ArrowUpRight />
+            </button>
+            <button aria-label="닫기" onClick={dismiss}>
+              <X />
+            </button>
+          </header>
+          {finding ? (
+            <>
+              <input
+                type="search"
+                value={term}
+                placeholder={
+                  mode === "history" ? "대화 검색" : "노트와 대화 검색"
+                }
+                aria-label="기록 검색"
+                onChange={(e) => setTerm(e.target.value)}
+              />
+              <div className="da-scroll">
+                {items.length === 0 && <p>표시할 기록이 없어요.</p>}
+                {items.map((item) => (
+                  <button
+                    className="da-row"
+                    key={JSON.stringify(targetOf(item))}
+                    onClick={() => void read(item)}
+                  >
+                    <small>
+                      {item.thread
+                        ? item.peer
+                          ? "동료"
+                          : "Advisor"
+                        : item.library
+                          ? "학습 노트"
+                          : "내 원고"}
+                    </small>
+                    <b>{item.title}</b>
+                    <span>{item.text}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : mode === "read" ? (
+            <>
+              <div className="da-scroll">
+                <h2>{record?.title}</h2>
+                <Markdown body={record?.text ?? ""} />
+              </div>
+              <footer>
+                <button
+                  onClick={() => {
+                    const text = record?.text ?? "";
+                    activate("chat");
+                    setDraft(
+                      text
+                        .split("\n")
+                        .map((l) => "> " + l)
+                        .join("\n") + "\n\n",
+                    );
+                  }}
+                >
+                  이 기록으로 질문
+                </button>
+              </footer>
+            </>
+          ) : (
+            <>
+              {!note && (
+                <div className="da-scroll" ref={list} role="log">
+                  {!record && !busy && (
+                    <div className="da-welcome">
+                      <Sparkles />
+                      <h2>
+                        {mode === "peer"
+                          ? "어떻게 이해했나요?"
+                          : "무엇이 궁금한가요?"}
+                      </h2>
+                      <p>
+                        {mode === "peer"
+                          ? "동료에게 설명하며 생각을 점검해 보세요."
+                          : "텍스트나 이미지를 붙여 넣거나 화면을 캡처해 보세요."}
+                      </p>
+                    </div>
+                  )}
+                  {record?.thread && !record.turns && (
+                    <p role="status">대화를 불러오고 있어요…</p>
+                  )}
+                  {record?.turns?.map((t) => (
+                    <div className="da-turn" key={t.id}>
+                      <div>{t.question}</div>
+                      {record.pending?.request === t.id ? (
+                        record.pending.text ? (
+                          <div className="da-partial">
+                            {record.pending.text}
+                          </div>
+                        ) : (
+                          <p role="status">답변을 기다리고 있어요…</p>
+                        )
+                      ) : t.answer ? (
+                        <Markdown
+                          body={t.answer}
+                          source={(url) =>
+                            void call({ kind: "source", url }).catch(fail)
+                          }
+                        />
+                      ) : (
+                        <p role="alert">{t.error || "아직 답변이 없어요."}</p>
+                      )}
+                    </div>
+                  ))}
+                  {busy && <p role="status">답변을 기다리고 있어요…</p>}
+                </div>
+              )}
+              {image && (
+                <div className="da-image">
+                  <img src={image} alt="보낼 이미지" />
+                  <span>전송 전 미리보기</span>
+                  <button
+                    disabled={!!busy}
+                    aria-label="첨부 해제"
+                    onClick={() => setImage("")}
+                  >
+                    <X />
+                  </button>
+                </div>
+              )}
+              <textarea
+                aria-label={note ? "메모" : "질문"}
+                className={note ? "da-memo" : ""}
+                readOnly={!!busy}
+                placeholder={
+                  note
+                    ? "지금 떠오른 생각을 적어 두세요."
+                    : mode === "peer"
+                      ? "내가 이해한 내용"
+                      : "질문 입력"
+                }
+                value={body}
+                onChange={(e) => (note ? setMemo : setDraft)(e.target.value)}
+                onPaste={(e) => {
+                  if (mode === "chat" && e.clipboardData.files.length) {
+                    e.preventDefault();
+                    attach(e.clipboardData);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing &&
+                    e.keyCode !== 229 &&
+                    (!note || e.ctrlKey || e.metaKey)
+                  ) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+              <footer>
+                {mode === "chat" && (
+                  <>
+                    <button disabled={!!busy} onClick={() => capture(true)}>
+                      <Scan />
+                      캡처
+                    </button>
+                    <button
+                      disabled={!!busy}
+                      aria-label="이미지 첨부"
+                      onClick={() => upload.current?.click()}
+                    >
+                      <ImagePlus />
+                    </button>
+                    <input
+                      hidden
+                      type="file"
+                      ref={upload}
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const dt = new DataTransfer();
+                          dt.items.add(file);
+                          attach(dt);
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </>
+                )}
+                {note && <small>내 원고에 저장</small>}
+                {busy && !note ? (
+                  <button
+                    className="da-primary"
+                    onClick={() =>
+                      void call({ kind: "stop", request: busy }).catch(fail)
+                    }
+                  >
+                    <Square />
+                    중지
+                  </button>
+                ) : (
+                  <button
+                    className="da-primary"
+                    disabled={!!busy || waiting || (!body.trim() && !image)}
+                    onClick={() => void send()}
+                  >
+                    {note ? "저장" : mode === "peer" ? "설명하기" : "보내기"}
+                    <ArrowUp />
+                  </button>
+                )}
+              </footer>
+            </>
+          )}
+          {error && (
+            <p className="da-error" role="alert">
+              {error}
+            </p>
+          )}
+        </aside>
+      )}
+    </div>
+  );
+}

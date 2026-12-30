@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App, initialize } from "./App";
 import { StudioBrand } from "./ui";
 import { WindowBar } from "./WindowBar";
@@ -39,13 +40,24 @@ async function start() {
     );
   }
 }
-if (
+if (isTauri() && getCurrentWindow().label === "advisor") {
+  document.documentElement.classList.add("advisor-host");
+  void import("./DesktopAdvisor").then(({ DesktopAdvisor }) =>
+    root.render(<DesktopAdvisor />),
+  );
+} else if (
   import.meta.env.DEV &&
   new URLSearchParams(location.search).has("playground")
 ) {
-  void import("./Playground").then(({ Playground }) =>
-    root.render(<Playground />),
-  );
+  if (new URLSearchParams(location.search).has("motion")) {
+    void import("./AdvisorMotionLab").then(({ AdvisorMotionLab }) =>
+      root.render(<AdvisorMotionLab />),
+    );
+  } else {
+    void import("./Playground").then(({ Playground }) =>
+      root.render(<Playground />),
+    );
+  }
 } else {
   void start();
 }

@@ -10,6 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use tauri::State;
+mod reading;
+use reading::Reading;
 
 const REPO: &str = "Q07K/q07k-dev-blog";
 const WORKFLOW: &str = ".github/workflows/pages.yml";
@@ -17,6 +19,7 @@ const WORKFLOW: &str = ".github/workflows/pages.yml";
 const SITE: &[&str] = &[
     WORKFLOW,
     "eleventy.config.js",
+    "icons.js",
     "package.json",
     "package-lock.json",
     "test/blog.test.js",
@@ -35,6 +38,7 @@ const SITE: &[&str] = &[
     "src/_includes/taglinks.njk",
     "src/assets/avatar.png",
     "src/assets/blog.js",
+    "src/assets/analytics.js",
     "src/assets/cover.webp",
     "src/assets/folder.webp",
     "src/assets/profile.webp",
@@ -268,6 +272,7 @@ pub struct Post {
     topics: Vec<String>,
     body: String,
     thumbnail: Option<String>,
+    reading: Option<Reading>,
 }
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -281,10 +286,24 @@ pub struct Published {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Change {
-    Create { post: Post },
-    Update { published: Published, post: Post },
-    Move { published: Published, slug: String },
-    Remove { published: Published },
+    Create {
+        post: Post,
+    },
+    Update {
+        published: Published,
+        post: Post,
+    },
+    Paths {
+        published: Published,
+        reading: Reading,
+    },
+    Move {
+        published: Published,
+        slug: String,
+    },
+    Remove {
+        published: Published,
+    },
 }
 
 fn post_path(slug: &str) -> Result<String> {
@@ -381,6 +400,7 @@ fn add_site(dir: &Path, files: &mut Files) -> Result<()> {
 }
 #[derive(Serialize)]
 pub struct Review {
+    reading: reading::Diff,
     markdown: String,
     files: Vec<String>,
     deleted: Vec<String>,
@@ -390,10 +410,15 @@ pub struct Review {
 
 fn current_post(gh: &Github, head: &str, path: &str) -> Result<(String, String)> {
     // Pin both reads to the reviewed tree. Other posts can change independently.
-    let commits = gh.read(&format!("/commits?sha={head}&path={path}&per_page=1"))?;
-    let latest = commits[0]["sha"]
-        .as_str()
-        .ok_or("글의 마지막 커밋을 찾지 못했습니다.")?;
+    let latest = if path.starts_with("src/posts/") {
+        let commits = gh.read(&format!("/commits?sha={head}&path={path}&per_page=1"))?;
+        commits[0]["sha"]
+            .as_str()
+            .ok_or("글의 마지막 커밋을 찾지 못했습니다.")?
+            .to_owned()
+    } else {
+        String::new()
+    };
     let file = gh.read(&format!("/contents/{path}?ref={head}"))?;
     if file["type"] != "file" || file["encoding"] != "base64" {
         return Err("공개 원문을 읽을 수 없습니다. 파일 형식과 크기를 확인하세요.".into());
@@ -402,10 +427,7 @@ fn current_post(gh: &Github, head: &str, path: &str) -> Result<(String, String)>
     let bytes = STANDARD
         .decode(encoded.replace(['\r', '\n'], ""))
         .map_err(message)?;
-    Ok((
-        latest.to_string(),
-        String::from_utf8(bytes).map_err(message)?,
-    ))
+    Ok((latest, String::from_utf8(bytes).map_err(message)?))
 }
 
 fn prepare(root: &Path, gh: &Github, change: &Change) -> Result<(Review, Value)> {
@@ -427,7 +449,7 @@ fn plan(
     change: &Change,
     head: &str,
     remote: &BTreeSet<String>,
-    read: impl FnOnce(&str) -> Result<(String, String)>,
+    read: impl Fn(&str) -> Result<(String, String)>,
 ) -> Result<(Review, Value)> {
     let initial = bootstrap(remote)?;
     let today = chrono::Local::now().date_naive();
@@ -502,6 +524,14 @@ fn plan(
             files.insert(path, updated.as_bytes().to_vec());
             (format!("Update {}", post.slug), updated, files)
         }
+        Change::Paths { published, .. } => {
+            let (_, md) = existing(published)?;
+            (
+                format!("Update reading paths for {}", published.slug),
+                md,
+                Files::new(),
+            )
+        }
         Change::Move { published, slug } => {
             let target = new_path(slug)?;
             let (path, md) = existing(published)?;
@@ -516,6 +546,10 @@ fn plan(
         }
     };
     files.retain(|name, _| name.starts_with("src/posts/") || !remote.contains(name));
+    let reading = reading::stage(change, dir, remote, &read, &mut files)?;
+    if matches!(change, Change::Paths { .. }) && files.is_empty() {
+        return Err("공개된 이어 읽기 연결과 같습니다. 두 글이 모두 발행되면 연결됩니다.".into());
+    }
     if files.values().map(Vec::len).sum::<usize>() > 24 * 1024 * 1024 {
         return Err("첨부 파일을 포함해 24MB 이하로 줄여 주세요.".into());
     }
@@ -535,6 +569,7 @@ fn plan(
     let token = hash(&serde_json::to_vec(&request).map_err(message)?);
     Ok((
         Review {
+            reading,
             markdown,
             files: files.into_keys().collect(),
             deleted,
@@ -602,6 +637,7 @@ mod tests {
             topics: vec!["HTTP".into(), "캐시".into()],
             body: "## 요청 예시\n\n설명입니다.".into(),
             thumbnail: None,
+            reading: None,
         }
     }
     #[test]
@@ -724,6 +760,114 @@ mod tests {
             };
             assert!(make(&invalid, "a").is_err());
         }
+    }
+
+    #[test]
+    fn reading_paths_follow_both_publication_orders_and_do_not_rewrite_earlier_posts() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut remote: BTreeSet<_> = SITE.iter().map(|s| s.to_string()).collect();
+        let receipt = |slug: &str| json!({"slug":slug,"sha":"a".repeat(40)});
+        let peer = receipt("agent");
+        let mut post = sample();
+        post.reading = Some(
+            serde_json::from_value(json!({
+                "incoming":[peer,peer],"outgoing":[receipt("missing"),peer]
+            }))
+            .unwrap(),
+        );
+        let create = Change::Create { post };
+        let make = |tree: &BTreeSet<String>, version: &str| {
+            plan(
+                temp.path(),
+                temp.path(),
+                &create,
+                "head",
+                tree,
+                |path| match path {
+                    "src/posts/agent.md" => Ok((version.to_owned(), "public".into())),
+                    "src/_includes/article.njk" | "src/assets/style.css" => {
+                        Ok((String::new(), "reading-paths".into()))
+                    }
+                    _ => panic!("unexpected read {path}"),
+                },
+            )
+        };
+        let (first, _) = make(&remote, "").unwrap();
+        assert_eq!(first.files, ["src/posts/cache-keys.md"]);
+        remote.insert("src/posts/agent.md".into());
+        assert!(make(&remote, &"b".repeat(40)).is_err());
+        let (review, request) = make(&remote, &"a".repeat(40)).unwrap();
+        assert_ne!(review.token, first.token);
+        assert_eq!(
+            review.files,
+            ["src/_data/readingPaths.json", "src/posts/cache-keys.md"]
+        );
+        let data = &request["variables"]["input"]["fileChanges"]["additions"][0]["contents"];
+        let paths: Value =
+            serde_json::from_slice(&STANDARD.decode(data.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            paths,
+            json!({"agent":["cache-keys"],"cache-keys":["agent"]})
+        );
+    }
+
+    #[test]
+    fn path_only_move_and_removal_preserve_unrelated_edges_and_public_body() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut remote: BTreeSet<_> = SITE.iter().map(|s| s.to_string()).collect();
+        let index = "src/_data/readingPaths.json";
+        remote.extend(
+            [index, "src/posts/a.md", "src/posts/b.md", "src/posts/c.md"].map(str::to_string),
+        );
+        let published = Published {
+            slug: "b".into(),
+            sha: "a".repeat(40),
+        };
+        let original = json!({"a":["b","c"],"b":["c"],"c":["b"]});
+        let make = |change: &Change, data: &Value| {
+            plan(tmp.path(), tmp.path(), change, "head", &remote, |path| {
+                Ok((
+                    published.sha.clone(),
+                    if path == index {
+                        data.to_string()
+                    } else {
+                        "public version".into()
+                    },
+                ))
+            })
+        };
+        let check = |change: Change, expected: Value| {
+            let (review, request) = make(&change, &original).unwrap();
+            assert_eq!(review.markdown, "public version");
+            let data = &request["variables"]["input"]["fileChanges"]["additions"][0];
+            assert_eq!(data["path"], index);
+            let actual: Value = serde_json::from_slice(
+                &STANDARD.decode(data["contents"].as_str().unwrap()).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(actual, expected);
+            review
+        };
+        let remove = Change::Remove {
+            published: published.clone(),
+        };
+        check(remove, json!({"a":["c"]}));
+        check(
+            Change::Move {
+                published: published.clone(),
+                slug: "new".into(),
+            },
+            json!({"a":["c","new"],"new":["c"],"c":["new"]}),
+        );
+        let paths = Change::Paths {
+            published: published.clone(),
+            reading: serde_json::from_value(json!({"incoming":[],"outgoing":[]})).unwrap(),
+        };
+        assert!(make(&paths, &json!({"a":["c"]})).is_err());
+        assert!(make(&paths, &json!({"a":["../bad"]})).is_err());
+        let review = check(paths, json!({"a":["c"]}));
+        assert_eq!(review.files, [index]);
+        assert!(review.deleted.is_empty());
     }
 
     #[test]

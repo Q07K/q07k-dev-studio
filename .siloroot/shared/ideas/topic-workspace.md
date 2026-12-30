@@ -2,7 +2,7 @@
 type: idea
 status: 진행 중
 created: 2026-12-13
-related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md, shared/requirements/topic-workspace.md]
+related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md, shared/requirements/topic-workspace.md, shared/ideas/topic-reading-paths.md]
 ---
 
 # 한 주제 안에서 공부하며 글 쓰기
@@ -15,6 +15,8 @@ related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md, shared
 - 주제 안에서 공부하면서 동시에 글을 쓸 수 있는 환경
 - 교재를 읽고 노트에 필기하며 막힌 대목을 확인하는 방식은 `shared/ideas/study-material.md`에서 검토
 - 쓰고 싶은 내용이 구체화되면 집필에 집중하는 흐름
+- 2026-12-24 사용자는 처음 질문에서 갈라진 주제도 계속 공부하고, 직접 쓴 설명이 서로 겹치면 한 편에 묶고 독립된 질문은 별도 글로 발전시키고 싶다고 설명함
+- 글을 나누거나 합친 뒤에도 독자가 관련 대목에서 탐구를 이어 갈 수 있도록 관계를 관리함. `shared/ideas/topic-reading-paths.md`
 
 ## 정한 것
 
@@ -30,8 +32,16 @@ related: [shared/ideas/study-dialogue.md, shared/ideas/study-material.md, shared
 - 설명이 막히면 쓰던 문단을 그대로 둔 채 옆에서 추가 질문
 - 원고를 넓혀 글의 순서를 다듬다가 필요할 때 같은 대화와 자료를 다시 열기
 
+## 2026-12-24 주제를 먼저 열었을 때의 화면 제안
+
+- 공부하기에서 질문을 따라 다른 대화로 이동해도 새 원고를 만들지 않음. 방금 떠난 질문과 직접 쓴 메모를 유지함
+- 글로 엮기에서 여러 질문의 기록을 한 편에 묶거나 같은 기록을 여러 글에서 참고함
+- 원고 쓰기에서 고른 기록을 본문 옆에 두고, 작성자가 넣기로 한 문장만 복사함. 다른 원고의 문장은 그대로 둠
+- 독자 화면에서 공개할 연결을 따라갔다가 출발한 글의 해당 대목으로 돌아옴. 비공개 학습 경로와 독자가 읽는 경로를 구분함
+- 2026-12-24 사용자가 기존 공부와 원고를 유지하면서 이 흐름을 실제 Studio에 반영해 달라고 요청함. 적용 범위는 `shared/requirements/topic-workspace.md`에 기록함
+
 ## 미정 사항
 
-- 한 주제에서 여러 갈래로 뻗은 생각 중 한 편에 담을 내용을 고르는 방식
+- 실제 독자에게 연결을 제공하는 범위와 공개 Blog에서 읽던 대목으로 돌아오는 방식
 
 - 2026-12-15에 착수한 범위는 `shared/requirements/topic-workspace.md`에 기록함

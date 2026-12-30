@@ -38,6 +38,26 @@ export const blockMarkers: MarkdownConfig = {
 };
 
 const markdown = parser.configure([GFM, blockMarkers]);
+
+// Use the same Markdown nodes for editor previews and Advisor attachments.
+export function* studioImages(body: string, tree = markdown.parse(body)) {
+  for (const match of body.matchAll(
+    /!\[([^\]\n]*)\]\(\/assets\/(studio-[a-f0-9]{64}\.png)\)/g,
+  )) {
+    const from = match.index,
+      to = from + match[0].length;
+    const node = tree.resolveInner(from + 1, 1);
+    const image = node.name === "Image" ? node : node.parent;
+    if (image?.name === "Image" && image.from === from && image.to === to)
+      yield { from, to, name: match[2], alt: match[1] };
+  }
+}
+
+export function manuscriptImages(body: string) {
+  if (!body.includes("/assets/studio-")) return [];
+  return [...new Set(Array.from(studioImages(body), (image) => image.name))];
+}
+
 export type Block = { from: number; to: number; kind: string };
 // A reorder replaces the entire span in CodeMirror. Preserve which block
 // went where, including when two blocks have identical contents.

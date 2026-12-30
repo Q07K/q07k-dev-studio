@@ -1,6 +1,9 @@
 import { FlowIndex, PassagePins } from "./QuestionFlow";
+import { TopicPanel } from "./TopicPanel";
+import type { TopicContext } from "./TopicWorkspace";
 import { trackPassages, undoBlockMoves } from "./passageTracking";
-import { groupFeedbackPins } from "./feedback";
+import { groupFeedbackPins, latestReview } from "./feedback";
+import { checkpoint, claimText } from "./reflection";
 import { createPortal } from "react-dom";
 import {
   PanelDivider,
@@ -18,9 +21,8 @@ import {
   Metadata,
   Panel as ToolPanel,
   type WorkspaceActions,
-  type Split,
 } from "./Panels";
-import { slashRange, type Origin } from "./learning";
+import { slashRange, type Origin, type Split } from "./learning";
 import { BlockTools, moveBy, type MenuTarget } from "./BlockTools";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import CodeMirror, {
@@ -28,7 +30,7 @@ import CodeMirror, {
   EditorView,
   Decoration,
 } from "@uiw/react-codemirror";
-import { liveMarkdown, toggleInline } from "./liveMarkdown";
+import { handleMarkdownLink, liveMarkdown, toggleInline } from "./liveMarkdown";
 import "./liveMarkdown.css";
 import { Chat } from "./Chat";
 import { VersionPanel } from "./VersionPanel";
@@ -53,12 +55,15 @@ import { undo, redo } from "@codemirror/commands";
 import type { Draft } from "./model";
 import { Button } from "./ui";
 import { BlogDialog } from "./BlogDialog";
+import { GuideButton } from "./Guide";
+import { editorGuide } from "./guideModel";
 import { StudyPanel, WrapUp, type Panel } from "./StudyPanel";
 import {
   appendCitation,
   citationPosition,
   questionFlow,
   switchThread,
+  isPeerThread,
   mainThread,
   type Citation,
   type ChatTurn,
@@ -73,7 +78,11 @@ import {
 } from "./study";
 
 export function Editor({
+  revealChat,
+  reading,
+  topic,
   panelSlot,
+  peerSetup,
   draft,
   workspace,
   inquiry,
@@ -91,7 +100,11 @@ export function Editor({
   askAI,
   feedback,
 }: {
+  revealChat?: boolean;
+  topic?: TopicContext;
+  reading: import("./topics").PublicReading;
   panelSlot: HTMLDivElement | null;
+  peerSetup: import("./peerQuestions").PeerSetup;
   draft: Draft;
   workspace: WorkspaceActions;
   inquiry?: string;
@@ -113,12 +126,30 @@ export function Editor({
   const [art, setArt] = useState({ scene: "", thumbnail: false });
   const [version, setVersion] = useState<{ number: number; key: string }>();
   const startsInPaths = !!(study.origin && !draft.body && !study.chat?.length);
+  const inEvidence = !!claimText(
+    study.chat?.find((t) => t.thread === study.activeThread),
+  );
+  const focusConversation = isPeerThread(study.activeThread) || inEvidence;
   const [activeTool, setActiveTool] = useState<WritingTool>(
-    startsInPaths ? "paths" : "chat",
+    topic ? "topic" : startsInPaths ? "paths" : "chat",
   );
   const [folded, setFolded] = useState(
-    () => loadPanelFolded() ?? (!startsInPaths && window.innerWidth < 970),
+    () =>
+      !topic &&
+      !revealChat &&
+      !focusConversation &&
+      (loadPanelFolded() ?? (!startsInPaths && window.innerWidth < 970)),
   );
+  // A dedicated conversation can open full width. Switching from Advisor
+  // inside an open manuscript keeps the current split until "대화만".
+  const [focusedThread, setFocusedThread] = useState(
+    focusConversation ? study.activeThread : undefined,
+  );
+  const peerFocus =
+    !folded &&
+    activeTool === "chat" &&
+    focusConversation &&
+    focusedThread === study.activeThread;
   const [source, setSource] = useState<{ url: string; key: string }>();
   const [path, setPath] = useState<{
     split?: Split;
@@ -137,6 +168,11 @@ export function Editor({
     return state.sliceDoc(from, to).trim();
   }
   const [summary, setSummary] = useState(false);
+  function wrapStudy() {
+    const at = cm.current?.view?.state.selection.main.head ?? 0;
+    saveStudy({ position: position(draft.body, at) });
+    setSummary(true);
+  }
   const [info, setInfo] = useState(false);
   const groups = useMemo(
     () => questionFlow(draft.body, study.chat),
@@ -169,10 +205,10 @@ export function Editor({
     id: string;
     part: number;
   }>();
-  const pins = useMemo(
-    () => groupFeedbackPins(draft.body, study.chat),
-    [draft.body, study.chat],
-  );
+  const pins = useMemo(() => {
+    const latest = latestReview(study.chat);
+    return groupFeedbackPins(draft.body, latest ? [latest] : []);
+  }, [draft.body, study.chat]);
   const sourceLink = useCallback(
     (url: string) => {
       setSource({ url, key: crypto.randomUUID() });
@@ -337,24 +373,7 @@ export function Editor({
     EditorView.decorations.of(Decoration.set(marks, true)),
     EditorView.domEventHandlers({
       click(event, view) {
-        const link = (event.target as HTMLElement).closest<HTMLElement>(
-          ".mdLink",
-        )?.dataset;
-        if (event.altKey && link?.editUrl && link.urlEnd) {
-          view.dispatch({
-            selection: {
-              anchor: Number(link.editUrl),
-              head: Number(link.urlEnd),
-            },
-          });
-          view.focus();
-          return true;
-        }
-        const url = link?.sourceUrl;
-        if (url && (event.ctrlKey || event.metaKey)) {
-          sourceLink(url);
-          return true;
-        }
+        if (handleMarkdownLink(event, view, sourceLink)) return true;
         const id = (event.target as HTMLElement).closest<HTMLElement>(
           "[data-inquiry]",
         )?.dataset.inquiry;
@@ -382,7 +401,12 @@ export function Editor({
       return;
     }
     if (startsInPaths && !folded) return;
-    if (!draft.body && !draft.title && !study.goal) {
+    if (
+      !isPeerThread(study.activeThread) &&
+      !draft.body &&
+      !draft.title &&
+      !study.goal
+    ) {
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) cm.current?.view?.focus();
       });
@@ -504,7 +528,7 @@ export function Editor({
               openPanel("chat");
               requestAnimationFrame(() =>
                 document
-                  .querySelector<HTMLTextAreaElement>(".composeAI textarea")
+                  .querySelector<HTMLElement>(".composeAI .cm-content")
                   ?.focus(),
               );
             } else if (action === "image") picture(text);
@@ -521,8 +545,8 @@ export function Editor({
           draft={draft}
           study={study}
           close={() => setSummary(false)}
-          finish={async () => {
-            saveStudy({ finishedAt: Date.now() });
+          finish={async (question) => {
+            saveStudy(checkpoint(study, question, Date.now()));
             if (!(await flush())) {
               saveStudy({ finishedAt: undefined });
               return false;
@@ -534,6 +558,7 @@ export function Editor({
       )}
       {tool && (
         <BlogDialog
+          reading={reading}
           tool={tool}
           draft={draft}
           flush={flush}
@@ -547,20 +572,37 @@ export function Editor({
       )}
       {panelSlot &&
         createPortal(
-          <Button
-            className="panelToggle"
-            size="icon"
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            aria-expanded={!folded}
-            onClick={togglePanel}
-          >
-            <PanelRight />
-          </Button>,
+          <>
+            <GuideButton
+              chapter={editorGuide(
+                !!topic,
+                !!draft.body.trim(),
+                folded ? undefined : activeTool,
+              )}
+            />
+            <Button
+              className="panelToggle"
+              size="icon"
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              aria-expanded={!folded}
+              onClick={togglePanel}
+            >
+              <PanelRight />
+            </Button>
+          </>,
           panelSlot,
         )}
-      <WritingControls.Provider value={{ select: selectTool }}>
-        <div className={folded ? "editGrid" : "editGrid exploring"}>
+      <WritingControls.Provider value={{ select: selectTool, topic: !!topic }}>
+        <div
+          className={
+            folded
+              ? "editGrid"
+              : peerFocus
+                ? "editGrid exploring peerFocus"
+                : "editGrid exploring"
+          }
+        >
           <div className="manuscript" id="manuscript">
             <div className="noteScroll">
               <div className="paper">
@@ -657,9 +699,21 @@ export function Editor({
                       highlightActiveLineGutter: false,
                     }}
                     onChange={(body, vu) => {
-                      patch({ body }, (prior) =>
-                        vu.transactions.reduce(trackPassages, prior),
-                      );
+                      patch({ body }, (prior) => {
+                        const next = vu.transactions.reduce(
+                          trackPassages,
+                          prior,
+                        );
+                        return topic
+                          ? {
+                              ...next,
+                              position: position(
+                                body,
+                                vu.state.selection.main.head,
+                              ),
+                            }
+                          : next;
+                      });
                     }}
                   />
                 </div>
@@ -667,6 +721,21 @@ export function Editor({
             </div>
           </div>
           <PanelDivider />
+          {topic && !folded && activeTool === "topic" && (
+            <TopicPanel
+              ctx={topic}
+              draft={draft}
+              insert={insert}
+              selection={() => {
+                const state = cm.current?.view?.state;
+                const offset = state?.selection.main.from ?? 0;
+                return {
+                  text: state?.sliceDoc(offset, state.selection.main.to) ?? "",
+                  offset,
+                };
+              }}
+            />
+          )}
           {!folded && activeTool === "tools" && (
             <ToolPanel tool="tools">
               <div className="formats">
@@ -736,15 +805,7 @@ export function Editor({
                 <FileClock />
                 파일 정보
               </Button>
-              <Button
-                size="sm"
-                disabled={!onDelete}
-                onClick={() => {
-                  const at = cm.current?.view?.state.selection.main.head ?? 0;
-                  saveStudy({ position: position(draft.body, at) });
-                  setSummary(true);
-                }}
-              >
+              <Button size="sm" disabled={!onDelete} onClick={wrapStudy}>
                 <Check />
                 오늘은 여기까지
               </Button>
@@ -774,6 +835,7 @@ export function Editor({
           <ToolView visible={!folded && activeTool === "research"}>
             <Research
               key={source?.key}
+              back={inEvidence ? () => selectTool("chat") : undefined}
               initial={source?.url ?? ""}
               draft={draft}
               study={study}
@@ -811,6 +873,14 @@ export function Editor({
           <ToolView visible={!folded && activeTool === "chat"}>
             <Chat
               key={target?.key}
+              finish={wrapStudy}
+              openTurn={openTurn}
+              peerSetup={peerSetup}
+              peerFocus={peerFocus}
+              showPaper={(show) =>
+                setFocusedThread(show ? undefined : study.activeThread)
+              }
+              insertReply={insert}
               draft={draft}
               feedback={feedback}
               targetPart={target?.part}

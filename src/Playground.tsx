@@ -117,6 +117,11 @@ const scenes = ["원고", "홈", "Advisor", "구성 요소", "아이콘"] as con
 type Scene = (typeof scenes)[number];
 
 const actionLabels: Partial<Record<keyof typeof icons, string>> = {
+  Scan: "영역 캡처",
+  MessagesSquare: "대화 이어가기",
+  UsersRound: "동료에게 설명",
+  SquarePen: "빠른 메모",
+  Search: "검색",
   DraftFeedbackIcon: "원고 피드백",
   StudyKeywordIcon: "학습 키워드",
   SelfReviewIcon: "혼자 복습",

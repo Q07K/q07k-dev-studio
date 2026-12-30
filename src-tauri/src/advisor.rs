@@ -2,7 +2,7 @@ use crate::storage::message;
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::mpsc,
     thread,
@@ -245,6 +245,7 @@ impl Session {
 pub fn chat_reply(
     exe: &Path,
     prompt: &str,
+    stage_images: impl FnOnce(&Path) -> Result<Vec<PathBuf>>,
     cancelled: impl Fn() -> bool,
     mut send: impl FnMut(AdvisorEvent),
     research: bool,
@@ -276,9 +277,17 @@ pub fn chat_reply(
     if cancelled() {
         return Err("답변을 중지했어요.".into());
     }
+    // Only a claimed session may receive manuscript data. Its temp directory
+    // lives through turn/completed and is removed even on cancellation.
+    let mut input = vec![json!({"type":"text","text":prompt})];
+    for path in stage_images(server.dir.path())? {
+        input.push(json!({"type":"localImage","path":path}));
+    }
+    if cancelled() {
+        return Err("답변을 중지했어요.".into());
+    }
     // Once writing turn/start begins, never retry: delivery is no longer knowable.
-    let mut params =
-        json!({"threadId":thread_id,"effort":"low","input":[{"type":"text","text":prompt}]});
+    let mut params = json!({"threadId":thread_id,"effort":"low","input":input});
     if research {
         params["summary"] = json!("auto");
     }

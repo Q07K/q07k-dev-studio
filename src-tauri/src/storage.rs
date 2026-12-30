@@ -75,6 +75,16 @@ fn save(root: &Path, name: &str, revision: Option<&str>, text: &str) -> Result<S
     if let Some(bytes) = old {
         let backup = root.join("previous");
         fs::create_dir_all(&backup).map_err(message)?;
+        // Keep the last pre-topic journal beyond the normal rotating backup.
+        if name == "studio.json" && text.contains("\"topics\"") {
+            let snapshot = backup.join("studio-before-topics.json");
+            if !snapshot.try_exists().map_err(message)?
+                && serde_json::from_str::<serde_json::Value>(text)
+                    .is_ok_and(|j| j["topics"].is_array())
+            {
+                atomic(&snapshot, &bytes)?;
+            }
+        }
         atomic(&backup.join(name), &bytes)?;
     }
     atomic(&path, text.as_bytes())?;
@@ -554,6 +564,8 @@ async fn source_location(app: AppHandle, label: String) -> Result<String> {
 
 pub fn run() {
     use crate::{integrations::*, publishing::*};
+    #[cfg(windows)]
+    use crate::desktop::*;
     tauri::Builder::default()
         .manage(Chats::default())
         .manage(crate::advisor::Standby::default())
@@ -564,12 +576,17 @@ pub fn run() {
             match event {
                 #[cfg(windows)]
                 tauri::WindowEvent::CloseRequested { .. } => crate::window_placement::save(window),
-                tauri::WindowEvent::Destroyed => window.state::<crate::advisor::Standby>().clear(),
+                tauri::WindowEvent::Destroyed => {
+                    window.state::<crate::advisor::Standby>().clear();
+                    #[cfg(windows)]
+                    window.app_handle().exit(0);
+                }
                 _ => {}
             }
         })
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
@@ -580,6 +597,9 @@ pub fn run() {
             let root = data.join("workspace");
             fs::create_dir_all(&root)?;
             app.manage(Storage(root, Mutex::new(())));
+            // Building the Advisor webview can dispatch load_workspace from the main window.
+            #[cfg(windows)]
+            setup_desktop(app)?;
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(windows)]
                 crate::window_placement::restore(&window, &data);
@@ -592,9 +612,26 @@ pub fn run() {
                 handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
             ) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
             {
-                move |invoke| invoke.message.webview().label() == "main" && handler(invoke)
+                move |invoke| {
+                    #[cfg(windows)]
+                    if invoke.message.webview().label() == "advisor" {
+                        return matches!(invoke.message.command(), "advisor_shape" | "advisor_capture" | "advisor_focus" | "advisor_edges")
+                            && handler(invoke);
+                    }
+                    invoke.message.webview().label() == "main" && handler(invoke)
+                }
             }
             from_main(tauri::generate_handler![
+                #[cfg(windows)]
+                advisor_shape,
+                #[cfg(windows)]
+                advisor_edges,
+                #[cfg(windows)]
+                advisor_capture,
+                #[cfg(windows)]
+                advisor_focus,
+                #[cfg(windows)]
+                studio_visibility,
                 open_source,
                 source_location,
                 load_workspace,
@@ -647,6 +684,22 @@ mod tests {
             "이전"
         );
         assert_eq!(fs::read_to_string(root.join(&file)).unwrap(), "수정");
+    }
+    #[test]
+    fn keeps_original_journal_when_topic_edits_rotate_the_previous_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let old = r#"{"studies":{"a":{"goal":"보존"}}}"#;
+        let one = r#"{"topics":[{"title":"하나"}]}"#;
+        let rev = save(root, "studio.json", None, old).unwrap();
+        let rev = save(root, "studio.json", Some(&rev), one).unwrap();
+        save(root, "studio.json", Some(&rev), r#"{"topics":[]}"#).unwrap();
+        let backup = root.join("previous");
+        assert_eq!(
+            fs::read_to_string(backup.join("studio-before-topics.json")).unwrap(),
+            old
+        );
+        assert_eq!(fs::read_to_string(backup.join("studio.json")).unwrap(), one);
     }
     #[test]
     fn delete_only_moves_the_confirmed_draft_and_keeps_restored_versions() {

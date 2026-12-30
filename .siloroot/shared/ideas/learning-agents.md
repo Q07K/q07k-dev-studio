@@ -2,7 +2,7 @@
 type: idea
 status: 아이디어
 created: 2026-12-14
-related: [shared/ideas/study-dialogue.md, shared/design/studio-responsibilities.md, shared/decisions/note-authorship.md]
+related: [shared/ideas/study-dialogue.md, shared/design/studio-responsibilities.md, shared/decisions/note-authorship.md, shared/ideas/finish-one-article.md]
 ---
 
 # 학습 중 생각을 확장하는 역할과 근거를 검토하는 역할 구분
@@ -32,6 +32,7 @@ related: [shared/ideas/study-dialogue.md, shared/design/studio-responsibilities.
 
 - A와 B의 도움을 받는 동안에도 본문 작성과 학습에 집중할 수 있어야 함
 - 처음 질문으로 돌아와 남은 쟁점과 다음 행동까지 정리하는 방안은 추가 논의 예정
+- 집필 도중 독자의 질문 하나로 돌아와 원고를 마치는 예는 `shared/ideas/finish-one-article.md`에서 다룸
 
 ## 놓친 질문을 다시 볼 때 정한 우선순위
 

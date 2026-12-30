@@ -1,8 +1,8 @@
 ---
 type: idea
-status: 아이디어
+status: 진행 중
 created: 2026-12-14
-related: [shared/decisions/studio-reading.md, shared/ideas/topic-workspace.md, shared/design/studio-responsibilities.md, shared/decisions/static-recommendations.md, shared/decisions/inquiry-history.md]
+related: [shared/requirements/topic-reading-paths.md, shared/decisions/studio-reading.md, shared/ideas/topic-workspace.md, shared/design/studio-responsibilities.md, shared/decisions/static-recommendations.md, shared/decisions/inquiry-history.md]
 ---
 
 # 한 기술의 배경과 실제 문제 해결 과정을 독자의 질문에 따라 연결하기
@@ -53,3 +53,4 @@ related: [shared/decisions/studio-reading.md, shared/ideas/topic-workspace.md, s
 - `shared/decisions/inquiry-history.md`에 따라 공개 글의 읽기 순서와 별개로 작성자의 실제 탐구 순서를 보존함
 - 직접 확인한 결과, 다른 사람의 사례와 출처, 아직 시험하지 않은 대안을 구분함
 - 위 진입점은 예시임. 글의 수, 고정된 읽기 순서와 별도 주제 화면은 미정
+- 2026-12-26 원고를 쓰기 전에 글 후보 사이의 연결을 보고 편집하는 범위는 `shared/requirements/topic-reading-paths.md`에서 진행함

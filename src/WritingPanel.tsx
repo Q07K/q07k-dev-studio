@@ -22,6 +22,7 @@ import { loadPanelWidth, panelSplit, savePanelWidth } from "./panelSplit";
 import { Button, Hint } from "./ui";
 
 const tools = {
+  topic: ["학습 기록", BookOpen],
   chat: ["Advisor", MessageCircleQuestion],
   versions: ["버전", History],
   research: ["참고 자료", BookOpen],
@@ -32,6 +33,7 @@ const tools = {
 } as const;
 export type WritingTool = keyof typeof tools;
 type PanelControls = {
+  topic?: boolean;
   select: (next: WritingTool) => void;
 };
 export const WritingControls = createContext<PanelControls | null>(null);
@@ -186,7 +188,7 @@ export function PanelHeader({
   status?: ReactNode;
   children?: ReactNode;
 }) {
-  const { select } = useContext(WritingControls)!;
+  const { select, topic } = useContext(WritingControls)!;
   const [title, Icon] = tools[tool];
   return (
     <header className="panelHeader">
@@ -199,6 +201,16 @@ export function PanelHeader({
           </>
         }
       >
+        {topic && (
+          <Button
+            size="sm"
+            aria-pressed={tool === "topic"}
+            onClick={() => select("topic")}
+          >
+            <BookOpen />
+            학습 기록{tool === "topic" && <Check className="ml-auto" />}
+          </Button>
+        )}
         {(["chat", "versions", "research", "metadata", "tools"] as const).map(
           (id) => {
             const [label, ItemIcon] = tools[id];

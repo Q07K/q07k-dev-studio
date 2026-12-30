@@ -99,6 +99,44 @@ small {
   color: var(--error);
   background: var(--error-bg);
 }
+.statusTrigger {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-small);
+  border-radius: var(--radius-small);
+  color: var(--sub);
+}
+.statusTrigger:hover {
+  background: var(--hover);
+}
+.statusDetails {
+  position: fixed;
+  inset: var(--titlebar-height) 16px auto auto;
+  margin: 0;
+  max-width: min(380px, 100vw - 32px);
+  max-height: calc(100dvh - var(--titlebar-height) - 16px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--dialog-shadow);
+  overflow-wrap: anywhere;
+}
+.statusDetails strong {
+  color: var(--error);
+}
+.statusDetails > * + * {
+  margin-top: 10px;
+}
+.statusDetails .actions {
+  flex-wrap: wrap;
+}
+.statusDetails p {
+  flex: 1;
+  min-width: 0;
+}
 .studioTip {
   position: fixed;
   inset: auto;

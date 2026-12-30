@@ -71,7 +71,16 @@ export function feedbackParts(answer: string) {
     } else if (parts.length) parts[parts.length - 1].body += line + "\n";
     else intro += line + "\n";
   }
-  if (!parts.length) {
+  const hasHeadings = parts.length > 0;
+  if (!hasHeadings && /^\[수정 없음\](?:\r?\n|$)/.test(answer.trim())) {
+    return {
+      intro: answer.trim().slice("[수정 없음]".length).trim(),
+      parts,
+      first: 0,
+      hasHeadings,
+    };
+  }
+  if (!hasHeadings) {
     parts.push({ title: "원고 피드백", body: answer });
     intro = "";
   }
@@ -79,7 +88,7 @@ export function feedbackParts(answer: string) {
     0,
     parts.findIndex((p) => /^(?:가장\s*)?먼저|^우선\s*수정/.test(p.title)),
   );
-  return { intro: intro.trim(), parts, first };
+  return { intro: intro.trim(), parts, first, hasHeadings };
 }
 
 export function feedbackProgress(answer: string, checked: number[] = []) {
@@ -88,6 +97,17 @@ export function feedbackProgress(answer: string, checked: number[] = []) {
   if (review.first) order.unshift(...order.splice(review.first, 1));
   const remaining = order.filter((i) => !checked.includes(i));
   return { ...review, order, remaining, checked };
+}
+
+export function latestReview(turns: ChatTurn[] = []) {
+  return turns.findLast((t) => t.feedbackVersion && t.answer);
+}
+
+export function recheckQuestion(title: string, body: string) {
+  return (
+    "이전 검토의 다음 항목만 현재 원고에서 다시 확인해 줘. 해소됐다면 추가 수정 없이 마쳐 줘.\n\n" +
+    (title + "\n" + body).trim().slice(0, 3800)
+  );
 }
 
 // Count review items, including those with no live quote or multiple pins.
