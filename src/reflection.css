@@ -1,0 +1,114 @@
+.evidenceChat :is(.studyScroll, .chatFoot, .peerBar) {
+  width: min(100%, 760px);
+  align-self: center;
+}
+.evidenceChat .studyScroll {
+  padding: 16px 20px 24px;
+}
+.evidenceChat .chatFoot {
+  padding: 10px 20px 16px;
+}
+.evidenceChat .reflection {
+  container-type: inline-size;
+  background: var(--bg);
+}
+.reflection .comparison > div:first-child {
+  background: var(--panel);
+}
+@container (min-width: 550px) {
+  .reflection .comparison:has(div + div) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.claimActions,
+.reflectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.claimActions {
+  justify-content: flex-end;
+  gap: 10px;
+}
+.reflection,
+.comparison,
+.reflection label,
+.nextStudy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.reflection {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  font-size: var(--ui-size);
+}
+.comparison > div {
+  background: var(--bg);
+  border-left: 3px solid var(--line);
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.comparison > div + div {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.comparison p {
+  font-size: 15px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+.reflection small,
+.comparison small,
+.nextStudy small,
+.nextQuestion {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+.reflection textarea,
+.nextStudy textarea {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  line-height: 1.6;
+  resize: vertical;
+  padding: 9px 11px;
+  font-size: 15px;
+  background: var(--bg);
+}
+.nextStudy {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+}
+.nextStudy textarea {
+  margin-top: 7px;
+  font-weight: 400;
+}
+.nextQuestion {
+  margin-bottom: 6px;
+  overflow: auto;
+  max-height: 110px;
+  overflow-wrap: anywhere;
+}
+.nextQuestion summary {
+  cursor: pointer;
+}
+.nextQuestion:not([open]) summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.feedbackTotal:hover {
+  text-decoration: underline;
+}
+.continue h2,
+.continue p {
+  overflow-wrap: anywhere;
+}

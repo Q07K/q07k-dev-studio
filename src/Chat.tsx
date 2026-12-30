@@ -5,6 +5,8 @@ import {
   ChevronDown,
   Clock3,
   Bookmark,
+  MessageSquareText,
+  PenLine,
   DraftFeedbackIcon,
   FileText,
   Lightbulb,
@@ -21,11 +23,14 @@ import {
 import { Button } from "./ui";
 import type { Draft } from "./model";
 import { feedbackLimit, feedbackQuestion } from "./versions";
+import { manuscriptImages } from "./blocks";
 import { NoteMenu } from "./NoteMenu";
 import { PanelHeader } from "./WritingPanel";
 import {
   threadTurns,
-  revisitTitle,
+  peerThread,
+  isPeerThread,
+  savedReplies,
   splitQuote,
   promptPreview,
   type Citation,
@@ -37,9 +42,19 @@ import {
   type Study,
 } from "./study";
 import { Markdown } from "./Markdown";
+import { ChatInput } from "./ChatInput";
+import type { EditorView } from "@codemirror/view";
 import { FeedbackReview } from "./FeedbackReview";
+import { splitFromTurn, type Split } from "./learning";
 import type { ChatTurn } from "./study";
-import { draftFeedbackRemaining, type FeedbackTarget } from "./feedback";
+import {
+  draftFeedbackRemaining,
+  latestReview,
+  recheckQuestion,
+  type FeedbackTarget,
+} from "./feedback";
+import { checkClaim, claimText, findCheck } from "./reflection";
+import { Reflection } from "./ReflectionPanel";
 import { CodexLimits } from "./CodexLimits";
 import { AdvisorActivity } from "./AdvisorActivity";
 import {
@@ -47,8 +62,16 @@ import {
   type AdvisorStream,
   type AdvisorTiming,
 } from "./advisor";
+import { PeerExchange, PeerStart } from "./PeerExchange";
+import { type PeerSetup, directQuestion } from "./peerQuestions";
 
-function ReplyProgress({ stream }: { stream: AdvisorStream }) {
+function ReplyProgress({
+  stream,
+  source,
+}: {
+  stream: AdvisorStream;
+  source: (url: string) => void;
+}) {
   const { startedAt, status, text } = stream;
   const [seconds, setSeconds] = useState(() =>
     Math.floor((performance.now() - startedAt) / 1000),
@@ -63,7 +86,7 @@ function ReplyProgress({ stream }: { stream: AdvisorStream }) {
     <>
       {text && (
         <div aria-live="off" className="streaming">
-          {text}
+          <Markdown body={text} source={source} />
         </div>
       )}
       <div className="answerPending">
@@ -170,7 +193,13 @@ function ReplyTiming({ timing }: { timing: AdvisorTiming }) {
   );
 }
 
-function Prompt({ prompt }: { prompt: string }) {
+function Prompt({
+  prompt,
+  source,
+}: {
+  prompt: string;
+  source: (url: string) => void;
+}) {
   const { excerpt, text } = promptPreview(prompt);
   const [expanded, setExpanded] = useState(false);
   const [long, setLong] = useState(false);
@@ -196,12 +225,14 @@ function Prompt({ prompt }: { prompt: string }) {
             붙여넣은 원문
             <ChevronDown />
           </summary>
-          <div>{excerpt}</div>
+          <pre>
+            <code>{excerpt}</code>
+          </pre>
         </details>
       )}
       {text && (
         <div ref={content} className={expanded ? undefined : "promptPreview"}>
-          {text}
+          <Markdown body={text} source={source} />
         </div>
       )}
       {long && (
@@ -220,6 +251,12 @@ function Prompt({ prompt }: { prompt: string }) {
 
 export function Chat({
   draft,
+  finish,
+  openTurn,
+  peerSetup,
+  insertReply,
+  peerFocus,
+  showPaper,
   feedback,
   jumpFeedback,
   targetPart,
@@ -236,6 +273,12 @@ export function Chat({
   source,
 }: {
   draft: Draft;
+  finish: () => void;
+  openTurn: (turn: ChatTurn) => void;
+  peerSetup: PeerSetup;
+  insertReply: (text: string) => void;
+  peerFocus: boolean;
+  showPaper: (show: boolean) => void;
   feedback: (question: string) => void;
   jumpFeedback: (turn: ChatTurn, part: number, target: FeedbackTarget) => void;
   targetPart?: number;
@@ -246,22 +289,33 @@ export function Chat({
   study: Study;
   save: (patch: Partial<Study>) => void;
   request?: string;
-  ask: (question: string) => void;
+  ask: (question: string, inline?: Citation) => void;
   stream?: AdvisorStream;
-  split: (s: import("./Panels").Split) => void;
+  split: (s: Split) => void;
   source: (url: string) => void;
 }) {
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useRef<EditorView | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [showLatest, setShowLatest] = useState(false);
   const [stopError, setStopError] = useState("");
   const message = study.message ?? "";
   const question = quotedMessage(study.quote, message);
   const turns = threadTurns(study);
-  const draftRemaining = useMemo(
-    () => draftFeedbackRemaining(study.chat),
-    [study.chat],
-  );
+  const latest = useMemo(() => latestReview(study.chat), [study.chat]);
+  const draftRemaining = latest && draftFeedbackRemaining([latest]);
+  const [claimError, setClaimError] = useState("");
+  const checking = claimText(turns[0]) ? turns[0] : undefined;
+  function verify(id: string, text: string) {
+    setClaimError("");
+    const existing = findCheck(study, id, text);
+    if (existing) return openTurn(existing);
+    const check = checkClaim(id, text);
+    if (!check.fits)
+      return setClaimError(
+        "내용이 길어요. 확인할 문장을 드래그해서 선택해 주세요.",
+      );
+    ask(check.question, check.citation);
+  }
   const last = turns.at(-1);
   const review = turns[0]?.reviewVersion ? turns[0] : undefined;
   const returnTo = review?.citations?.[0] && citationLink(review.citations[0]);
@@ -274,10 +328,33 @@ export function Chat({
     new Map<string, { top: number; last?: string; answer?: boolean }>(),
   );
   const active = study.activeThread ?? mainThread;
+  const peer = isPeerThread(active);
+  const [collection, setCollection] = useState<string>();
+  const showSaved = peer && collection === active;
+  const kept = peer ? savedReplies(turns) : [];
+  const topicIndex = peer ? turns.findIndex((t) => t.answer) : -1;
+  const opening = peer && !turns.length ? study.opening : undefined;
+  const hasTopic = !!opening || topicIndex >= 0;
+  useEffect(() => setCollection(undefined), [active]);
+  function keep(id: string, savedReply?: string) {
+    save({
+      chat: study.chat?.map((t) => (t.id === id ? { ...t, savedReply } : t)),
+    });
+  }
+  function startPeer() {
+    const thread = peerThread(crypto.randomUUID());
+    peerSetup.fresh.current = thread;
+    save(switchThread(study, thread));
+  }
+  function pickOpening(next?: ChatTurn) {
+    save({ opening: next });
+    input.current?.focus();
+  }
   const preparedAt = useRef<number | undefined>(undefined);
   function prepareSession() {
     const now = performance.now();
     if (
+      peer ||
       request ||
       (preparedAt.current !== undefined && now - preparedAt.current < 60_000)
     )
@@ -304,9 +381,13 @@ export function Chat({
   const setAttach = (attach: boolean) =>
     setAttachment(attach ? active : undefined);
   const hasBody = !!draft.body.trim();
-  const hasDraft = attachment === active && hasBody && !study.quote;
+  const hasDraft = !peer && attachment === active && hasBody && !study.quote;
   const size = draft.title.length + draft.body.length;
   const tooLong = hasDraft && size > feedbackLimit;
+  const imageCount = useMemo(
+    () => (hasDraft && !tooLong ? manuscriptImages(draft.body).length : 0),
+    [hasDraft, tooLong, draft.body],
+  );
   const ready =
     !request &&
     !tooLong &&
@@ -336,9 +417,9 @@ export function Chat({
     if (target) {
       el.scrollTop = target.offsetTop - 12;
       const field = input.current;
-      field?.focus({ preventScroll: true });
+      field?.focus();
       if (field)
-        field.setSelectionRange(field.value.length, field.value.length);
+        field.dispatch({ selection: { anchor: field.state.doc.length } });
     } else if (
       previous &&
       previous.last === last?.id &&
@@ -346,9 +427,13 @@ export function Chat({
     )
       el.scrollTop = previous.top;
     else
-      el.scrollTop = last?.answer
-        ? ((el.lastElementChild as HTMLElement)?.offsetTop ?? 0) - 12
-        : el.scrollHeight;
+      el.scrollTop =
+        !peer && last?.answer
+          ? ((
+              el.querySelector<HTMLElement>("[data-turn]:last-of-type") ??
+              (el.lastElementChild as HTMLElement)
+            )?.offsetTop ?? 0) - 12
+          : el.scrollHeight;
     setStopError("");
     if (!last) return;
     // Switching panels can resize the outgoing grid cell before effect cleanup.
@@ -362,7 +447,10 @@ export function Chat({
     remember();
     el.addEventListener("scroll", remember);
     return () => el.removeEventListener("scroll", remember);
-  }, [last?.id, !!last?.answer, active]);
+  }, [last?.id, !!last?.answer, active, peer]);
+  useLayoutEffect(() => {
+    if (peer && !showSaved) input.current?.focus();
+  }, [peer, active, showSaved]);
   useEffect(() => {
     const el = scroll.current;
     if (
@@ -391,25 +479,59 @@ export function Chat({
   }
   function send() {
     if (!ready) return;
-    if (hasDraft) {
+    const supplied =
+      peer &&
+      !opening &&
+      !turns.length &&
+      !study.quote &&
+      directQuestion(active, message);
+    if (supplied) {
+      save({ opening: supplied, message: "" });
+    } else if (hasDraft) {
       feedback(question || feedbackQuestion);
       setAttach(false);
     } else ask(question);
     input.current?.focus();
   }
   return (
-    <aside className="studySide chat" aria-label="AI 대화">
+    <aside
+      className={
+        peer
+          ? "studySide chat peerChat"
+          : checking
+            ? "studySide chat evidenceChat"
+            : "studySide chat"
+      }
+      aria-label="AI 대화"
+    >
       <PanelHeader
         tool="chat"
         status={
+          !peer &&
+          !checking &&
           draftRemaining !== undefined && (
-            <span className="feedbackTotal" role="status">
-              원고 전체 · 미확인 피드백 <b>{draftRemaining}개</b>
-            </span>
+            <button
+              className="feedbackTotal"
+              onClick={() => openTurn(latest!)}
+              title="최근 검토로 이동"
+            >
+              최근 검토 v{latest?.feedbackVersion} · 미확인{" "}
+              <b>{draftRemaining}개</b>
+            </button>
           )
         }
       >
         <NoteMenu label="대화 기록" icon side="right" trigger={<History />}>
+          <Button size="sm" onClick={startPeer}>
+            <MessageSquareText />새 동료 대화
+          </Button>
+          {peerSetup.auto && (
+            <Button size="sm" onClick={() => peerSetup.remember(false)}>
+              {draft.title.trim() || draft.body.trim()
+                ? "새 노트 자동 질문 끄기"
+                : "자동 질문 끄기"}
+            </Button>
+          )}
           {parent && (
             <Button
               size="sm"
@@ -426,6 +548,20 @@ export function Chat({
             <LearningFlowIcon />
             학습 흐름
           </Button>
+          {latest && (
+            <>
+              <small>원고 검토 기록</small>
+              {study.chat
+                ?.filter((t) => t.feedbackVersion && t.answer)
+                .reverse()
+                .map((t, i) => (
+                  <Button key={t.id} size="sm" onClick={() => openTurn(t)}>
+                    {i === 0 ? "최근 검토" : "이전 검토"} · v{t.feedbackVersion}{" "}
+                    · 미확인 {draftFeedbackRemaining([t])}개
+                  </Button>
+                ))}
+            </>
+          )}
           <small>이 노트의 대화</small>
           {options.map(([id, label]) => (
             <Button
@@ -439,10 +575,26 @@ export function Chat({
             </Button>
           ))}
         </NoteMenu>
+        {!checking && (
+          <Button
+            className="startPeer"
+            title={
+              draft.body.trim() || draft.title.trim()
+                ? "현재 원고를 Codex로 보내 웹 검색 없이 질문 한 개 받기"
+                : undefined
+            }
+            variant="outline"
+            size="sm"
+            onClick={startPeer}
+          >
+            <MessageSquareText />
+            {peer ? "새 동료 대화" : "동료와 대화"}
+          </Button>
+        )}
         <Button
           size="icon"
           aria-label="새 대화"
-          title="새 대화"
+          title={peer ? "일반 Advisor로 새 대화" : "새 대화"}
           onClick={() => {
             save(newThread(study, crypto.randomUUID()));
             input.current?.focus();
@@ -451,8 +603,114 @@ export function Chat({
           <SquarePen />
         </Button>
       </PanelHeader>
-      <div className="studyScroll" role="log" aria-label={title} ref={scroll}>
-        {!turns.length && !study.quote && (
+      {checking && parent && (
+        <div className="peerBar">
+          <Button size="sm" onClick={() => openTurn(parent)}>
+            <ReturnToAnswerIcon />
+            동료 대화로
+          </Button>
+          <Button
+            size="sm"
+            className="peerPaper"
+            onClick={() => showPaper(peerFocus)}
+          >
+            <PenLine />
+            {peerFocus ? "원고 보기" : "대화만"}
+          </Button>
+        </div>
+      )}
+      {peer && (
+        <div className="peerBar">
+          <Button
+            size="sm"
+            aria-pressed={!showSaved}
+            onClick={() => setCollection(undefined)}
+          >
+            <MessageSquareText />
+            동료와 대화
+          </Button>
+          <Button
+            size="sm"
+            aria-pressed={showSaved}
+            onClick={() => setCollection(active)}
+          >
+            <Bookmark />
+            담은 말 {kept.length}
+          </Button>
+          <Button
+            size="sm"
+            className="peerPaper"
+            onClick={() => showPaper(peerFocus)}
+          >
+            <PenLine />
+            {peerFocus ? "원고 보기" : "대화만"}
+          </Button>
+          {turns.length > 0 && (
+            <Button size="sm" onClick={finish}>
+              오늘은 여기까지
+            </Button>
+          )}
+          {claimError && <small role="alert">{claimError}</small>}
+        </div>
+      )}
+      {showSaved && (
+        <section className="studyScroll peerShelf" aria-label="담은 말">
+          <p>
+            {kept.length
+              ? "내 말만 원고의 커서 위치에 넣어요. 동료의 질문은 여기에 남아요."
+              : "대화에서 내 말풍선 아래 ‘담기’를 누르면 여기에 모여요."}
+          </p>
+          {kept.map(({ id, asked, text }) => (
+            <article key={id}>
+              <div className="savedQuestion">
+                <Markdown body={asked} source={source} />
+              </div>
+              <div className="peerMessage">
+                <Markdown body={text} source={source} />
+              </div>
+              <Button size="sm" onClick={() => verify(id, text)}>
+                {findCheck(study, id, text) ? "근거 다시 보기" : "근거 확인"}
+              </Button>
+              <Button size="sm" onClick={() => keep(id)}>
+                담기 취소
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  showPaper(true);
+                  requestAnimationFrame(() => insertReply(text));
+                }}
+              >
+                <PenLine />
+                원고에 넣기
+              </Button>
+            </article>
+          ))}
+        </section>
+      )}
+      <div
+        className="studyScroll"
+        role="log"
+        aria-label={title}
+        ref={scroll}
+        style={showSaved ? { display: "none" } : undefined}
+      >
+        {peer && !turns.length && (
+          <PeerStart
+            key={active}
+            thread={active}
+            draft={draft}
+            study={study}
+            setup={peerSetup}
+            source={source}
+            pick={pickOpening}
+            fill={insert}
+            opening={opening}
+            locked={!!message.trim() || !!study.quote}
+          />
+        )}
+        {!peer && !turns.length && !study.quote && (
           <div className="chatStart">
             <Lightbulb aria-hidden="true" />
             <strong>
@@ -482,12 +740,44 @@ export function Chat({
             )}
           </div>
         )}
-        {turns.map((t) => {
+        {turns.map((t, index) => {
           const { prompt, citations } = splitQuote(t);
           const current = t.id === request ? stream : undefined;
+          if (peer)
+            return (
+              <PeerExchange
+                key={t.id}
+                source={source}
+                turn={t}
+                prompt={prompt}
+                context={citations.map((c) => c.text).join("\n")}
+                topic={!hasTopic || index <= topicIndex}
+                keep={(text) => keep(t.id, text)}
+                verify={(text) => verify(t.id, text)}
+                checked={(text) => findCheck(study, t.id, text)}
+                retry={() => insert(prompt)}
+                pending={current}
+              />
+            );
           const entries =
             current?.entries ?? (t.timing && replyActivities(t.timing));
           const bookmark = t.revisit ? "홈에서 빼기" : "다시 볼 질문에 추가";
+          const explore = (part?: number) => {
+            const label =
+              part === undefined
+                ? "별도 노트로 탐구"
+                : "이 항목만 별도 노트로 탐구";
+            return (
+              <Button
+                size="icon"
+                aria-label={label}
+                title={label}
+                onClick={() => split(splitFromTurn(t, part))}
+              >
+                <ExploreNoteIcon />
+              </Button>
+            );
+          };
           return (
             <div
               key={t.id}
@@ -525,7 +815,11 @@ export function Chat({
                     </span>
                   );
                 })}
-                <Prompt prompt={prompt} />
+                {claimText(t) ? (
+                  <strong>내 설명의 근거 확인</strong>
+                ) : (
+                  <Prompt prompt={prompt} source={source} />
+                )}
               </div>
               {!!entries?.length && (
                 <AdvisorActivity
@@ -537,6 +831,20 @@ export function Chat({
               {t.answer && t.feedbackVersion ? (
                 <FeedbackReview
                   turn={t}
+                  latest={latest === t}
+                  recheck={
+                    !request &&
+                    !study.quote &&
+                    hasBody &&
+                    size <= feedbackLimit &&
+                    !message.trim()
+                      ? (title, body) => {
+                          feedback(recheckQuestion(title, body));
+                          setAttach(false);
+                        }
+                      : undefined
+                  }
+                  explore={explore}
                   body={draft.body}
                   initial={target === t.id ? targetPart : undefined}
                   original={study.versions?.[t.feedbackVersion - 1]?.body}
@@ -556,7 +864,7 @@ export function Chat({
               ) : t.answer ? (
                 <Markdown body={t.answer} showUrls source={source} />
               ) : current ? (
-                <ReplyProgress stream={current} />
+                <ReplyProgress stream={current} source={source} />
               ) : (
                 <>
                   <small role="alert">
@@ -568,10 +876,14 @@ export function Chat({
                     onClick={() => {
                       if (t.feedbackVersion && hasBody && !study.quote)
                         setAttach(true);
-                      insert(t.question);
+                      if (claimText(t) && !message.trim() && !study.quote)
+                        ask(t.question);
+                      else insert(t.question);
                     }}
                   >
-                    질문 가져오기
+                    {claimText(t) && !message.trim() && !study.quote
+                      ? "근거 확인 다시 시도"
+                      : "질문 가져오기"}
                   </Button>
                 </>
               )}
@@ -579,24 +891,7 @@ export function Chat({
                 <div className="turnFooter">
                   {t.answer && (
                     <div className="turnActions">
-                      <Button
-                        size="icon"
-                        aria-label="별도 노트로 탐구"
-                        title="별도 노트로 탐구"
-                        onClick={() =>
-                          split({
-                            question: t.reviewVersion
-                              ? revisitTitle(t)
-                              : t.question,
-                            turn: t.id,
-                            reason:
-                              t.reason ||
-                              t.answer?.match(/별도 탐구 제안 [—-] (.+)/)?.[1],
-                          })
-                        }
-                      >
-                        <ExploreNoteIcon />
-                      </Button>
+                      {!t.feedbackVersion && explore()}
                       <Button
                         size="icon"
                         className="revisit"
@@ -623,8 +918,20 @@ export function Chat({
             </div>
           );
         })}
+        {checking && parent && turns.some((t) => t.answer) && !request && (
+          <Reflection
+            turn={checking}
+            study={study}
+            save={save}
+            insert={(text) => {
+              showPaper(true);
+              requestAnimationFrame(() => insertReply(text));
+            }}
+            finish={finish}
+          />
+        )}
       </div>
-      {showLatest && (
+      {showLatest && !showSaved && (
         <Button
           type="button"
           size="icon"
@@ -635,13 +942,29 @@ export function Chat({
           onClick={() => {
             const el = scroll.current!;
             el.scrollTop = el.scrollHeight;
-            input.current?.focus({ preventScroll: true });
+            input.current?.focus();
           }}
         >
           <ChevronDown aria-hidden="true" />
         </Button>
       )}
-      <div className="chatFoot">
+      <div
+        className="chatFoot"
+        style={showSaved ? { display: "none" } : undefined}
+      >
+        {study.resume?.question &&
+          (!study.resume.turn ||
+            turns.some((t) => t.id === study.resume!.turn)) && (
+            <details className="nextQuestion">
+              <summary>이어갈 질문 · {study.resume.question}</summary>
+              <Button size="sm" onClick={() => insert(study.resume!.question)}>
+                입력창에 가져오기
+              </Button>
+              <Button size="sm" onClick={() => save({ resume: undefined })}>
+                질문 지우기
+              </Button>
+            </details>
+          )}
         {review && (
           <div className="reviewReturn">
             <Button
@@ -671,7 +994,7 @@ export function Chat({
               </button>
             </div>
           )}
-          {hasBody && !study.quote && !request && (
+          {!peer && hasBody && !study.quote && !request && (
             <Button
               size="icon"
               className="feedbackAction"
@@ -687,33 +1010,34 @@ export function Chat({
               {hasDraft ? <Check /> : <DraftFeedbackIcon />}
             </Button>
           )}
-          <textarea
-            ref={input}
-            rows={1}
-            aria-label="AI에게 질문"
-            placeholder={
-              hasDraft
-                ? "피드백 요청 내용 (선택)"
-                : turns.length
-                  ? "이어서 질문하기"
-                  : "주제나 질문 입력"
+          <ChatInput
+            input={input}
+            thread={active}
+            source={source}
+            label={
+              peer
+                ? hasTopic
+                  ? "동료에게 답하기"
+                  : "동료와 나눌 주제"
+                : "AI에게 질문"
+            }
+            hint={
+              peer
+                ? hasTopic
+                  ? "동료에게 답하거나 질문하기"
+                  : "주제나 받은 질문 입력"
+                : hasDraft
+                  ? "피드백 요청 내용 (선택)"
+                  : turns.length
+                    ? "이어서 질문하기"
+                    : "주제나 질문 입력"
             }
             value={message}
-            onClick={prepareSession}
-            onChange={(e) => {
-              if (e.target.value.trim()) prepareSession();
-              save({ message: e.target.value });
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                e.keyCode !== 229
-              ) {
-                e.preventDefault();
-                send();
-              }
+            prepare={prepareSession}
+            send={send}
+            onChange={(message) => {
+              if (message.trim()) prepareSession();
+              save({ message });
             }}
           />
           {tooLong ? (
@@ -730,7 +1054,9 @@ export function Chat({
           )}
           {hasDraft && (
             <small>
-              현재 제목·본문 {size.toLocaleString()}자 저장 후 Codex로 전송
+              제목·본문 {size.toLocaleString()}자
+              {imageCount > 0 && " · 그림 " + imageCount + "장"} 저장 후 Codex로
+              전송
             </small>
           )}
           <div className="composeTools">
@@ -753,8 +1079,20 @@ export function Chat({
               <Button
                 size="icon"
                 variant="primary"
-                aria-label={hasDraft ? "원고 피드백 요청" : "질문 전송"}
-                title={hasDraft ? "원고 피드백 요청" : "질문 전송"}
+                aria-label={
+                  peer
+                    ? "메시지 전송"
+                    : hasDraft
+                      ? "원고 피드백 요청"
+                      : "질문 전송"
+                }
+                title={
+                  peer
+                    ? "메시지 전송"
+                    : hasDraft
+                      ? "원고 피드백 요청"
+                      : "질문 전송"
+                }
                 disabled={!ready}
                 onClick={send}
               >

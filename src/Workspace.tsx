@@ -1,17 +1,21 @@
-import { revisitTitle, revisitTurns, threadTurns } from "./study";
-import { useState } from "react";
+import { isPeerThread, revisitTitle, revisitTurns, threadTurns } from "./study";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { TimelinePosition } from "./studyTimeline";
 import {
   ArrowRight,
   GitBranch,
-  ChartNoAxesCombined,
+  FileText,
   Plus,
   BookOpenCheck,
   Check,
-  ArrowUpRight,
+  ChevronRight,
+  MessageSquareText,
 } from "./icons";
 import { Button, Head, Hint } from "./ui";
 import { day, when, type Draft, type Journal } from "./model";
 import { growth, openBranches } from "./learning";
+import { claimText } from "./reflection";
+import { LearningTimeline } from "./LearningTimeline";
 
 function excerpt(text: string) {
   return text
@@ -27,18 +31,33 @@ type Props = {
   journal: Journal;
   edit: (id: string, inquiry?: string) => void;
 };
+export type HomePosition = {
+  section: "최근 노트" | "다시 볼 질문" | "학습 타임라인";
+  timeline?: TimelinePosition;
+};
+
 export function Home({
   drafts,
   journal,
   edit,
   create,
+  talk,
   show,
+  initialPosition,
+  positionRef,
 }: {
+  initialPosition?: HomePosition;
+  positionRef?: Ref<() => HomePosition>;
   create: () => void;
-  show: (v: "notes" | "growth" | "drafts") => void;
+  talk?: () => void;
+  show: (v: "notes" | "growth" | "drafts", filter?: string) => void;
 } & Props) {
   const last = drafts.find((d) => d.id === journal.lastDraft) ?? drafts[0];
   const study = last && journal.studies?.[last.id];
+  const resume =
+    study?.finishedAt || study?.resume?.question ? study?.resume : undefined;
+  const anchor = resume?.turn && study?.chat?.find((t) => t.id === resume.turn);
+  const check = anchor && claimText(anchor) ? anchor : undefined;
   const branches = openBranches(drafts, journal);
   const saved = drafts.flatMap((draft) =>
     revisitTurns(journal.studies?.[draft.id]).map((turn) => ({
@@ -56,138 +75,211 @@ export function Home({
           .join(" · ") || "Advisor",
     })),
   );
-  const progress = growth(drafts, journal);
   const remaining = drafts.flatMap((d) =>
     (journal.studies?.[d.id]?.questions ?? [])
       .filter((q) => !q.answeredAt)
       .map((q) => ({ draft: d, q })),
   );
-  const [all, setAll] = useState(false);
-  const total = branches.length + remaining.length + saved.length;
-  const others = drafts.filter((d) => d !== last);
+  const followUps = drafts.flatMap((draft) => {
+    const next = journal.studies?.[draft.id]?.resume;
+    if (!next?.question || next === resume) return [];
+    return [
+      {
+        draft,
+        id: "resume-" + draft.id,
+        inquiry: next.turn,
+        title: next.question,
+        reason: draft.title || "이어갈 질문",
+      },
+    ];
+  });
+  const questions = [
+    ...followUps,
+    ...saved,
+    ...branches.map(({ draft, origin }) => ({
+      draft,
+      id: draft.id,
+      inquiry: undefined,
+      title: origin.question,
+      reason: origin.reason,
+    })),
+    ...remaining.map(({ draft, q }) => ({
+      draft,
+      id: q.id,
+      inquiry: q.id,
+      title: q.text,
+      reason: q.reason || draft.title,
+    })),
+  ];
+  function questionRow(x: (typeof questions)[number]) {
+    return (
+      <button
+        key={x.draft.id + ":" + x.id}
+        className="hubRow hubQuestion"
+        title={x.title}
+        onClick={() => edit(x.draft.id, x.inquiry)}
+      >
+        <GitBranch />
+        <span>
+          <b>{x.title}</b>
+          <small>{x.reason}</small>
+        </span>
+      </button>
+    );
+  }
   const preview =
+    check?.reflection?.text ||
+    claimText(check) ||
     study?.origin?.reason ||
     study?.readerQuestion ||
     study?.goal ||
     excerpt(study?.position?.excerpt ?? "") ||
     excerpt(last?.body ?? "") ||
     (study && threadTurns(study).at(-1)?.question);
+  const [section, setSection] = useState<HomePosition["section"]>(
+    initialPosition?.section ?? "최근 노트",
+  );
+  const timeline = useRef<() => TimelinePosition>(null);
+  const savedTimeline = useRef(initialPosition?.timeline);
+  useImperativeHandle(
+    positionRef,
+    () => () => ({
+      section,
+      timeline: timeline.current?.() ?? savedTimeline.current,
+    }),
+    [section],
+  );
+
+  const title =
+    resume?.question ||
+    last?.title ||
+    study?.origin?.question ||
+    study?.goal ||
+    study?.chat?.find((t) => isPeerThread(t.thread))?.question.slice(0, 48);
+  const action = check
+    ? "근거와 설명 이어보기"
+    : anchor || isPeerThread(study?.activeThread)
+      ? "대화 이어가기"
+      : "이어서 쓰기";
   return (
-    <section className="hub">
-      <div className="hubHeading">
-        <h1>학습 작업실</h1>
-        <Button variant="primary" onClick={create}>
-          <Plus />새 노트
-        </Button>
-      </div>
-      <div className="hubGrid">
-        <div className="continue">
-          <span className="eyebrow">
-            <BookOpenCheck />
-            {last ? "이어서 공부하기 · " + when(last.time) : "첫 노트"}
-          </span>
+    <section className="hub home" aria-label="학습 작업실">
+      <div className="continue">
+        <div className="resumeLabel">
+          <BookOpenCheck />
+          {last ? "최근 원고" : "학습 작업실"}
           {last && (
-            <h2>
-              {last.title ||
-                study?.origin?.question ||
-                study?.goal ||
-                "제목 없는 글"}
-            </h2>
+            <span>{when(resume?.time ?? study?.workedAt ?? last.time)}</span>
           )}
-          {preview && <p>{preview}</p>}
-          <div className="actions">
+        </div>
+        <h1>{last ? title || "제목 없는 글" : "첫 노트를 시작해 보세요"}</h1>
+        {preview && preview !== title && (
+          <p>
+            {check &&
+              (check.reflection?.text ? "다시 쓴 설명 · " : "처음 한 말 · ")}
+            {preview.replace(/\*\*([^*]+)\*\*/g, "$1")}
+          </p>
+        )}
+        <div className="actions">
+          {last && (
             <Button
               variant="primary"
-              onClick={() => (last ? edit(last.id) : create())}
+              onClick={() => edit(last.id, resume?.turn)}
             >
-              {last ? "이어서 쓰기" : "노트 열기"}
+              {action}
               <ArrowRight />
             </Button>
-            <Button variant="outline" onClick={() => show("notes")}>
-              학습 키워드
-            </Button>
-          </div>
-        </div>
-        <button className="homeGrowth" onClick={() => show("growth")}>
-          <span>
-            <ChartNoAxesCombined />
-            성장 기록 <ArrowUpRight className="ml-auto" />
-          </span>
-          <strong>
-            {Object.keys(journal.days).length}
-            <small>일 활동</small>
-          </strong>
-          <Days journal={journal} />
-          <small>직접 남긴 설명과 판단 · {progress.length}건</small>
-        </button>
-      </div>
-      <div className="hubLists">
-        <div>
-          <Head title={"다시 볼 질문 · " + total}>
-            {total > 4 && (
-              <Button size="sm" onClick={() => setAll(!all)}>
-                {all ? "접기" : "전체 보기"}
-              </Button>
-            )}
-          </Head>
-          {[
-            ...saved,
-            ...branches.map(({ draft, origin }) => ({
-              draft,
-              id: draft.id,
-              inquiry: undefined,
-              title: origin.question,
-              reason: origin.reason,
-            })),
-            ...remaining.map(({ draft, q }) => ({
-              draft,
-              id: q.id,
-              inquiry: q.id,
-              title: q.text,
-              reason: q.reason || draft.title,
-            })),
-          ]
-            .slice(0, all ? undefined : 4)
-            .map((x) => (
-              <button
-                key={x.id}
-                className="hubRow"
-                onClick={() => edit(x.draft.id, x.inquiry)}
-              >
-                <GitBranch />
-                <span>
-                  {x.title}
-                  <small>{x.reason}</small>
-                </span>
-              </button>
-            ))}
-          {!total && (
-            <small className="text-[var(--quiet)]">
-              저장한 질문 · 구절 메모 · 이어갈 탐구
-            </small>
           )}
+          <Button variant={last ? "ghost" : "primary"} onClick={create}>
+            <Plus />새 노트
+          </Button>
+          {talk && (
+            <Button onClick={talk}>
+              <MessageSquareText />
+              동료와 대화
+            </Button>
+          )}
+          {!last && <Button onClick={() => show("notes")}>학습 키워드</Button>}
         </div>
-        {others.length > 0 && (
-          <div>
-            <Head title="최근 노트" more={() => show("drafts")} />
-            {others.slice(0, 4).map((d) => (
-              <button className="hubRow" key={d.id} onClick={() => edit(d.id)}>
-                <span>
-                  {d.title ||
-                    journal.studies?.[d.id]?.origin?.question ||
-                    excerpt(d.body) ||
-                    "제목 없는 글"}
-                  <small>
-                    {when(d.time)} ·{" "}
-                    {d.blog?.published ? "발행 기록 있음" : "작성 중"}
-                  </small>
-                </span>
-                <ArrowRight />
-              </button>
-            ))}
-          </div>
-        )}
       </div>
+      {last && (
+        <>
+          <div className="homeViews" role="group" aria-label="학습 기록 선택">
+            {(["최근 노트", "다시 볼 질문", "학습 타임라인"] as const).map(
+              (name) => (
+                <button
+                  key={name}
+                  aria-pressed={section === name}
+                  onClick={() => {
+                    if (timeline.current)
+                      savedTimeline.current = timeline.current();
+                    setSection(name);
+                  }}
+                >
+                  {name}
+                  {name === "다시 볼 질문" && questions.length > 0 && (
+                    <span>{questions.length}</span>
+                  )}
+                </button>
+              ),
+            )}
+          </div>
+          {section === "최근 노트" && (
+            <div className="homeList">
+              {drafts.slice(0, 5).map((d) => {
+                const s = journal.studies?.[d.id];
+                const label =
+                  d.title ||
+                  s?.origin?.question ||
+                  excerpt(d.body) ||
+                  s?.goal ||
+                  s?.chat?.find((t) => !t.peerIntro)?.question ||
+                  "제목 없는 글";
+                return (
+                  <button
+                    className="hubRow"
+                    key={d.id}
+                    onClick={() => edit(d.id)}
+                    title={
+                      label +
+                      (d.blog?.published ? " · 발행 기록 있음" : " · 작성 중")
+                    }
+                  >
+                    <FileText />
+                    <span>{label}</span>
+                    <small>{when(d.time)}</small>
+                    <ChevronRight />
+                  </button>
+                );
+              })}
+              {drafts.length > 5 && (
+                <Button onClick={() => show("drafts")}>
+                  내 원고 전체 보기
+                  <ChevronRight />
+                </Button>
+              )}
+            </div>
+          )}
+          {section === "다시 볼 질문" && (
+            <div className="homeList">
+              {questions.length ? (
+                questions.map(questionRow)
+              ) : (
+                <p>다시 볼 질문이 없습니다.</p>
+              )}
+            </div>
+          )}
+          {section === "학습 타임라인" && (
+            <LearningTimeline
+              positionRef={timeline}
+              initialPosition={savedTimeline.current}
+              drafts={drafts}
+              journal={journal}
+              edit={edit}
+              seeAll={(id) => show("growth", id)}
+            />
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -215,8 +307,9 @@ export function Growth({
   journal,
   edit,
   versions,
-}: Props & { versions: (id: string) => void }) {
-  const [id, setId] = useState("");
+  initialNote = "",
+}: Props & { versions: (id: string) => void; initialNote?: string }) {
+  const [id, setId] = useState(initialNote);
   const list = growth(drafts, journal).filter((m) => !id || id === m.draft.id);
   const recorded = drafts
     .flatMap((draft) => {
@@ -290,11 +383,21 @@ export function Growth({
         )}
       </Head>
       {list.map((m, i) => (
-        <button className="timeline" key={i} onClick={() => edit(m.draft.id)}>
+        <button
+          className="timeline"
+          key={i}
+          onClick={() => edit(m.draft.id, m.turn)}
+        >
           <small>
             {when(m.time)} · {m.draft.title || "제목 없는 글"}
           </small>
-          <strong>{m.kind}</strong>
+          {m.before && (
+            <>
+              <strong>처음 한 말</strong>
+              <p>{m.before}</p>
+            </>
+          )}
+          <strong>{m.before ? "다시 쓴 설명" : m.kind}</strong>
           <p>{m.text}</p>
         </button>
       ))}

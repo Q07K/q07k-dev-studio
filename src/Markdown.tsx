@@ -5,6 +5,7 @@ import math from "remark-math";
 import katex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { mathDelimiters } from "./math.ts";
+import { chatMarkdown } from "./chatMarkdown.ts";
 import { ArtworkImage } from "./BlogDialog";
 
 export const Markdown = memo(function Markdown({
@@ -71,7 +72,7 @@ export const Markdown = memo(function Markdown({
             ),
         }}
       >
-        {source ? mathDelimiters(body) : body}
+        {source ? chatMarkdown(mathDelimiters(body)) : body}
       </ReactMarkdown>
     </article>
   );

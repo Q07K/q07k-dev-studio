@@ -8,10 +8,12 @@ import { PanelHeader, type WritingTool } from "./WritingPanel";
 import type { Study } from "./study";
 import type { Draft, Journal } from "./model";
 import {
+  originAnswer,
   publicUrl,
   words,
   suggestions,
   type Origin,
+  type Split,
   type Milestone,
 } from "./learning";
 
@@ -49,7 +51,8 @@ export function Research({
   save,
   insert,
   initial,
-}: { initial: string } & Props) {
+  back,
+}: { initial: string; back?: () => void } & Props) {
   const [url, setUrl] = useState(initial),
     [name, setName] = useState(""),
     [error, setError] = useState(""),
@@ -70,6 +73,11 @@ export function Research({
   }
   return (
     <Panel tool="research">
+      {back && (
+        <Button size="sm" onClick={back}>
+          근거와 내 설명으로 돌아가기
+        </Button>
+      )}
       <input
         className="field"
         placeholder="검색어 또는 https:// 원문 주소"
@@ -184,7 +192,6 @@ export function Research({
     </Panel>
   );
 }
-export type Split = { question: string; turn?: string; reason?: string };
 export function Paths({
   flow,
   study,
@@ -209,13 +216,17 @@ export function Paths({
   const { drafts, journal, edit } = workspace;
   const o = study.origin;
   const parent = drafts.find((d) => d.id === o?.parent);
-  const original =
-    o && journal.studies?.[o.parent]?.chat?.find((t) => t.id === o.turn);
+  const original = o && originAnswer(o, journal.studies?.[o.parent]?.chat);
   const children = drafts.filter(
     (d) => journal.studies?.[d.id]?.origin?.parent === draft.id,
   );
   const [question, setQuestion] = useState(split?.question ?? ""),
     [reason, setReason] = useState(split?.reason ?? "");
+  const inquiry = {
+    ...split,
+    question: question.trim(),
+    reason: reason.trim(),
+  };
   const [word, setWord] = useState(selection.length < 60 ? selection : ""),
     [meaning, setMeaning] = useState("");
   const [kind, setKind] = useState<Milestone["kind"]>("내 설명"),
@@ -275,10 +286,10 @@ export function Paths({
           <small>시작한 질문</small>
           <strong>{o.question}</strong>
           <p>{o.reason}</p>
-          {original?.answer && (
+          {original && (
             <details>
               <summary>당시 Advisor 답변</summary>
-              <p>{original.answer}</p>
+              <p>{original}</p>
             </details>
           )}
           <textarea
@@ -327,13 +338,7 @@ export function Paths({
           size="sm"
           variant="primary"
           disabled={!question.trim() || !reason.trim()}
-          onClick={() =>
-            branch({
-              question: question.trim(),
-              reason: reason.trim(),
-              turn: split?.turn,
-            })
-          }
+          onClick={() => branch(inquiry)}
         >
           새 탐구 노트 열기
         </Button>
@@ -342,14 +347,7 @@ export function Paths({
           variant="outline"
           disabled={!question.trim() || !reason.trim()}
           onClick={() => {
-            branch(
-              {
-                question: question.trim(),
-                reason: reason.trim(),
-                turn: split?.turn,
-              },
-              true,
-            );
+            branch(inquiry, true);
             close();
           }}
         >

@@ -1,0 +1,330 @@
+.articleMap {
+  --forward: light-dark(#087767, #52d5bc);
+  --back: light-dark(#5956b2, #afaefa);
+  --other: light-dark(#93a2b5, #758394);
+  display: grid;
+  grid-template-rows: auto minmax(280px, 1fr) auto;
+  height: 100%;
+  font-size: 14px;
+}
+.mapEmpty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--sub);
+  text-align: center;
+  padding: 16px;
+}
+.mapEmpty > svg {
+  width: 36px;
+  height: 36px;
+}
+.mapToolbar,
+.mapToolbar h2,
+.mapLegend,
+.mapLegend span,
+.mapZoom,
+.mapOptions,
+.mapChoices label,
+.mapCard > span,
+.mapChoices small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mapToolbar {
+  padding: 9px 14px 9px 20px;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.mapToolbar h2 span,
+.mapLegend,
+.mapEdit small,
+.mapLinks p,
+.mapCard > span {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.mapLegend {
+  gap: 14px;
+}
+.mapLegend span:before {
+  content: "";
+  width: 17px;
+  height: 3px;
+  border-radius: 8px;
+  background: var(--back);
+}
+.mapLegend span + span:before {
+  background: var(--forward);
+}
+.mapZoom,
+.mapOptions .mapUndo {
+  margin-left: auto;
+}
+.mapZoom {
+  gap: 1px;
+}
+.mapViewport {
+  overflow: auto;
+  display: flex;
+  min-height: 0;
+  overscroll-behavior: contain;
+  background-color: var(--tint);
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 17px 17px;
+}
+.mapFit {
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  margin: auto;
+}
+.mapBoard {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+}
+.mapBoard svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mapBoard .out {
+  color: var(--forward);
+}
+.mapBoard .in {
+  color: var(--back);
+}
+.mapBoard .rest {
+  color: var(--other);
+}
+.mapArrow {
+  fill: currentColor;
+}
+.mapLine {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+.mapLine.rest {
+  stroke-width: 1.7;
+}
+.mapCard {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 2px 4px var(--shadow);
+  text-align: left;
+  border: 1.5px solid var(--rule);
+  color: var(--ink);
+}
+.mapCard:hover {
+  border-color: var(--accent);
+  box-shadow: var(--menu-shadow);
+}
+.mapCard[aria-pressed="true"] {
+  border-color: var(--forward);
+  background: color-mix(in srgb, var(--forward) 6%, var(--bg));
+  box-shadow:
+    0 0 0 2px var(--forward),
+    0 5px 12px var(--shadow);
+}
+.mapCard > span {
+  width: 100%;
+  line-height: 22px;
+}
+.mapCard b,
+.mapChoices b {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+.mapCard b {
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+.mapCard[aria-pressed="true"] b {
+  background: var(--forward);
+  color: var(--bg);
+}
+.mapCard small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.mapCard strong,
+.mapSelection h3,
+.mapChoices label > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.mapCard strong {
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 630;
+  -webkit-line-clamp: 4;
+}
+.mapEdit {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  gap: 22px;
+  padding: 15px 20px;
+}
+.mapSelection {
+  padding: 2px 18px 0 0;
+  border-right: 1px solid var(--line);
+}
+.mapSelection small {
+  color: var(--forward);
+  font-weight: 650;
+}
+.mapSelection h3 {
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 640;
+  margin: 8px 0 12px;
+  -webkit-line-clamp: 4;
+}
+.mapOptions {
+  gap: 3px;
+}
+.mapOptions button[aria-pressed="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+  font-weight: 650;
+}
+.mapLinks p {
+  margin: 7px 0 5px 3px;
+}
+.mapLinks [role="status"] {
+  color: var(--forward);
+}
+.mapChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 155px;
+  overflow: auto;
+  padding: 2px;
+}
+.mapChoices label {
+  font-size: 13px;
+  line-height: 18px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  min-height: 45px;
+  cursor: pointer;
+}
+.mapChoices label:has(:checked) {
+  background: var(--tint);
+  border-color: var(--field-hover);
+}
+.mapChoices label:hover {
+  background: var(--hover);
+}
+.mapChoices label > span {
+  -webkit-line-clamp: 2;
+}
+.mapChoices b {
+  white-space: nowrap;
+  flex: none;
+}
+.mapChoices small {
+  font-size: 11px;
+  flex: none;
+  gap: 2px;
+}
+.mapChoices small svg {
+  width: 13px;
+}
+.mapChoices input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--forward);
+}
+.mapLinks:has(.mapOptions button:nth-child(2)[aria-pressed="true"]) input {
+  accent-color: var(--back);
+}
+@container (max-width:820px) {
+  .mapToolbar {
+    padding: 6px 10px;
+    gap: 10px;
+  }
+  .mapEdit {
+    padding: 10px 12px;
+    gap: 12px;
+  }
+  .mapLegend {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .mapChoices {
+    grid-template-columns: 1fr;
+  }
+  .mapSelection h3 {
+    font-size: 14px;
+  }
+}
+@container (max-width:650px) {
+  .mapLegend {
+    display: none;
+  }
+  .mapEdit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .mapSelection {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .mapSelection h3 {
+    flex: 1;
+    -webkit-line-clamp: 2;
+    margin: 0;
+  }
+  .mapSelection small {
+    display: none;
+  }
+  .mapChoices {
+    max-height: 110px;
+  }
+}
+@media (max-height: 690px) {
+  .articleMap {
+    grid-template-rows: auto minmax(150px, 1fr) auto;
+  }
+  .mapChoices {
+    max-height: 94px;
+  }
+  .mapEdit {
+    padding: 9px 12px;
+  }
+  .mapSelection h3 {
+    -webkit-line-clamp: 2;
+    margin: 4px 0;
+  }
+  .mapToolbar {
+    padding-block: 4px;
+  }
+}

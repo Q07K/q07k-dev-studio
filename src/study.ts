@@ -22,6 +22,7 @@ export type Inquiry = QuestionInput & {
   answeredAt?: number;
 };
 export type Citation = {
+  peerClaim?: true;
   text: string;
   source?: Passage;
   sourceTurn?: string;
@@ -29,8 +30,25 @@ export type Citation = {
   before?: string;
   after?: string;
 };
-type ChatDraft = { message?: string; quote?: string; citations?: Citation[] };
+type ChatDraft = {
+  message?: string;
+  quote?: string;
+  citations?: Citation[];
+  opening?: ChatTurn;
+};
 export type ChatTurn = {
+  time?: number;
+  peerIntro?: true | "direct" | import("./peerQuestions").PeerMode;
+  peerSource?: {
+    title: string;
+    url: string;
+    date: string;
+    finding?: string;
+    terms?: string[];
+  };
+  // A private excerpt of the author's reply, never the generated text.
+  savedReply?: string;
+  reflection?: { draft?: string; text?: string; time?: number };
   timing?: import("./advisor").AdvisorTiming;
   reviewVersion?: number;
   feedbackVersion?: number;
@@ -66,12 +84,28 @@ export function chatHistory(turns: ChatTurn[]) {
     .filter((t) => t.answer)
     .slice(-6)
     .map((t) => ({
-      question: Array.from(t.question).slice(0, 4000).join(""),
+      question: Array.from(
+        t.peerSource
+          ? [
+              t.question,
+              t.peerSource.title,
+              t.peerSource.date,
+              t.peerSource.url,
+              t.peerSource.finding,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          : t.question,
+      )
+        .slice(0, 4000)
+        .join(""),
       answer: Array.from(t.answer!).slice(0, 4000).join(""),
     }));
 }
 
 export type Study = ChatDraft & {
+  writingHistory?: { time: number; work: import("./weave").Weave }[];
+  resume?: { question: string; turn?: string; time: number };
   workedAt?: number;
   versions?: NoteVersion[];
   readerQuestion?: string;
@@ -107,6 +141,19 @@ export function revisitTurns(study?: Study) {
 }
 // Older journals have one chronological list. Keep turn IDs for linked notes.
 export const mainThread = "main";
+export const peerThread = (id: string) => "peer-" + id;
+export const isPeerThread = (id?: string) => !!id?.startsWith("peer-");
+
+export function savedReplies(turns: ChatTurn[]) {
+  let asked = "";
+  const result: { id: string; asked: string; text: string }[] = [];
+  for (const t of turns) {
+    if (asked && t.savedReply)
+      result.push({ id: t.id, asked, text: t.savedReply });
+    if (t.answer) asked = t.answer;
+  }
+  return result;
+}
 export function threadTurns(
   study: Study,
   id = study.activeThread ?? mainThread,
@@ -118,15 +165,27 @@ export function switchThread(study: Study, id: string): Partial<Study> {
   const current = study.activeThread ?? mainThread;
   if (current === id) return {};
   const drafts = { ...study.threadDrafts };
-  const { message, quote, citations } = drafts[id] ?? {};
+  const { message, quote, citations, opening } = drafts[id] ?? {};
   delete drafts[id];
-  if (study.message || study.quote)
+  if (
+    study.message ||
+    study.quote ||
+    typeof study.opening?.peerIntro === "string"
+  )
     drafts[current] = {
       message: study.message,
       quote: study.quote,
       citations: study.citations,
+      opening: study.opening,
     };
-  return { activeThread: id, threadDrafts: drafts, message, quote, citations };
+  return {
+    activeThread: id,
+    threadDrafts: drafts,
+    message,
+    quote,
+    citations,
+    opening,
+  };
 }
 
 // Only the explicit + action takes the selected passage into a fresh thread.
@@ -271,9 +330,12 @@ export function threadOptions(study: Study) {
     const id = t.thread ?? mainThread;
     const title =
       labels.get(id) ??
-      (t.reviewVersion
-        ? "v" + t.reviewVersion + " · " + revisitTitle(t)
-        : promptPreview(splitQuote(t).prompt).title);
+      (t.citations?.[0]?.peerClaim
+        ? "근거 · " + t.citations[0].text
+        : t.reviewVersion
+          ? "v" + t.reviewVersion + " · " + revisitTitle(t)
+          : (isPeerThread(id) ? "동료 · " : "") +
+            promptPreview(splitQuote(t).prompt).title);
     labels.delete(id);
     labels.set(id, title);
   }
@@ -282,7 +344,8 @@ export function threadOptions(study: Study) {
     [active]: study,
   })) {
     if (!labels.has(id)) {
-      const text = draft.message?.trim() || draft.quote?.trim();
+      const text =
+        draft.message?.trim() || draft.quote?.trim() || draft.opening?.question;
       labels.set(id, text ? "작성 중 · " + text : "새 대화");
     }
   }

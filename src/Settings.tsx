@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { GuideButton } from "./Guide";
 import {
   ArrowLeft,
   CircleUserRound,
@@ -88,6 +89,7 @@ export function SettingsSidebar({
         <h4>개인 설정</h4>
         {item("profile")}
         {item("shortcuts")}
+        <GuideButton chapter="intro" settings />
         <h4>데이터 관리</h4>
         {item("library")}
         {item("storage")}
@@ -101,6 +103,7 @@ export function SettingsSidebar({
 }
 
 const shortcuts = [
+  ["현재 화면의 사용 가이드", "F1"],
   ["노트와 원고 검색", "Ctrl + K"],
   ["지금 저장", "Ctrl + S"],
   ["작업실 사이드바 전환 (편집기 밖)", "Ctrl + B"],

@@ -10,6 +10,7 @@ import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { blockMarkers } from "./blocks.ts";
+import { koreanEmphasis } from "./chatMarkdown.ts";
 import { listKeys, orderedLabel } from "./listEditing.ts";
 
 // Content stays in CodeMirror. Only punctuation and the task control are widgets.
@@ -67,6 +68,28 @@ const inline: Record<string, string> = {
   Strikethrough: "mdStrike",
   InlineCode: "mdInlineCode",
 };
+
+export function handleMarkdownLink(
+  event: MouseEvent,
+  view: EditorView,
+  source: (url: string) => void,
+) {
+  const link = (event.target as HTMLElement).closest<HTMLElement>(
+    ".mdLink",
+  )?.dataset;
+  if (event.altKey && link?.editUrl && link.urlEnd) {
+    view.dispatch({
+      selection: { anchor: Number(link.editUrl), head: Number(link.urlEnd) },
+    });
+    view.focus();
+    return true;
+  }
+  if (link?.sourceUrl && (event.ctrlKey || event.metaKey)) {
+    source(link.sourceUrl);
+    return true;
+  }
+  return false;
+}
 
 function editingUrl(state: EditorState) {
   const { from } = state.selection.main;
@@ -481,12 +504,25 @@ const beforeEnter = Prec.highest(
   ]),
 );
 
-export const liveMarkdown = [
-  markdown({ base: markdownLanguage, extensions: blockMarkers }),
+const formatting = [
   EditorView.lineWrapping,
   rendering,
   pendingFormat,
   applyPending,
+];
+
+export const liveMarkdown = [
+  markdown({ base: markdownLanguage, extensions: blockMarkers }),
+  ...formatting,
   listKeys,
   beforeEnter,
+];
+
+export const chatFormatting = [
+  markdown({
+    base: markdownLanguage,
+    extensions: [blockMarkers, koreanEmphasis],
+    addKeymap: false,
+  }),
+  ...formatting,
 ];

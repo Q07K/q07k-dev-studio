@@ -1,0 +1,172 @@
+.editor {
+  container-name: editorPane;
+}
+.editGrid.exploring.peerFocus {
+  grid-template-columns: minmax(0, 1fr);
+}
+.exploring.peerFocus :is(.manuscript, .panelDivider) {
+  display: none;
+}
+.peerChat {
+  container-type: inline-size;
+}
+.peerFocus .peerChat :is(.studyScroll, .chatFoot, .peerBar) {
+  width: min(100%, 720px);
+  align-self: center;
+}
+.peerBar,
+.peerKeep,
+.peerChoices {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.peerBar {
+  padding: var(--space-2) var(--space-3) 0;
+  flex-wrap: wrap;
+}
+.peerBar [aria-pressed="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.peerPaper {
+  margin-left: auto;
+}
+.peerOther {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.peerLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+  line-height: var(--ui-line);
+}
+.peerLabel svg {
+  color: var(--accent);
+}
+.peerStart .peerMessage:not(:has(.prose)) {
+  color: var(--sub);
+}
+.peerChoices {
+  margin-top: var(--space-3);
+  color: var(--sub);
+  flex-wrap: wrap;
+}
+.peerInfo,
+.peerSource {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sub);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.peerStart .peerInfo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: var(--space-3) 0 0;
+  max-width: 520px;
+}
+.peerStart .peerInfo[role="alert"] {
+  color: var(--error);
+}
+.peerSource {
+  display: block;
+  margin-top: 8px;
+  color: var(--accent);
+}
+.draftTopic {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--label-size);
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.peerInfo button:hover,
+.peerSource:hover {
+  text-decoration: underline;
+}
+.chat .panelActions .startPeer {
+  color: var(--accent);
+  gap: 5px;
+  padding-inline: 8px;
+  margin-inline: 4px;
+}
+@container advisor-header (max-width: 328px) {
+  .chat .panelActions .startPeer svg {
+    display: none;
+  }
+  .chat .panelActions .startPeer {
+    margin: 0;
+    padding-inline: 5px;
+  }
+}
+.peerMine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 0 0 var(--space-4) auto;
+}
+.peerMessage {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.peerMine .bubble {
+  margin-bottom: 0;
+}
+.peerKeep {
+  color: var(--sub);
+  font-weight: 550;
+  font-size: 13px;
+  padding: 5px 3px;
+  gap: 4px;
+}
+.peerKeep svg {
+  width: 14px;
+  height: 14px;
+}
+.peerKeep:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.peerShelf > p,
+.peerShelf .savedQuestion {
+  color: var(--sub);
+  line-height: 1.55;
+}
+.peerShelf > article {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+}
+.peerShelf .peerMessage {
+  padding: 12px 0 16px;
+}
+.peerShelf > article > button:last-child {
+  float: right;
+}
+@container (max-width:450px) {
+  .peerBar {
+    padding-inline: var(--space-2);
+    gap: 2px;
+  }
+  .peerBar button {
+    padding-inline: 6px;
+  }
+  .peerBar button svg {
+    display: none;
+  }
+  .peerChoices {
+    gap: var(--space-1);
+  }
+}
+@container editorPane (max-width:636px) {
+  .peerPaper {
+    display: none;
+  }
+}

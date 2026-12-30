@@ -28,7 +28,18 @@ fn stdio_peer() {
     assert_eq!(turn["params"]["threadId"], "empty");
     assert_eq!(turn["params"]["effort"], "low");
     assert_eq!(turn["params"]["summary"], "auto");
-    assert_eq!(turn["params"]["input"][0]["text"], "private question");
+    let input = turn["params"]["input"].as_array().unwrap();
+    if input[0]["text"] == "question with figure" {
+        assert_eq!(input.len(), 2);
+        assert_eq!(input[1]["type"], "localImage");
+        let path = Path::new(input[1]["path"].as_str().unwrap());
+        assert_eq!(
+            std::fs::read(path).unwrap(),
+            include_bytes!("../../../../public/avatar.png").as_slice()
+        );
+    } else {
+        assert_eq!(input, &[json!({"type":"text","text":"private question"})]);
+    }
     println!(
         "{}",
         json!({"method":"item/agentMessage/delta","params":{"threadId":"empty","itemId":"a","delta":"answer"}})
@@ -73,6 +84,7 @@ fn pending_session_is_handed_off_once_and_streams() {
     let answer = chat_reply(
         exe,
         "private question",
+        |_| Ok(vec![]),
         || false,
         |event| events.push(json!(event)),
         true,
@@ -88,6 +100,31 @@ fn pending_session_is_handed_off_once_and_streams() {
         ]
     );
     assert!(slot.take(exe, || false).is_none());
+}
+
+#[test]
+fn image_lives_only_for_the_claimed_turn() {
+    let slot = Standby::default();
+    let exe = Path::new("not-a-real-codex");
+    slot.start(exe.into(), IDLE, |_, _| Some(session()));
+    let mut staged = None;
+    let answer = chat_reply(
+        exe,
+        "question with figure",
+        |dir| {
+            let path = dir.join("figure-1.png");
+            std::fs::write(&path, include_bytes!("../../../../public/avatar.png")).unwrap();
+            staged = Some(path.clone());
+            Ok(vec![path])
+        },
+        || false,
+        |_| {},
+        true,
+        Some(&slot),
+    )
+    .unwrap();
+    assert_eq!(answer, "answer");
+    assert!(!staged.unwrap().exists());
 }
 
 #[test]
@@ -138,6 +175,7 @@ fn failed_preparation_falls_back_and_cancellation_never_sends() {
     let result = chat_reply(
         exe,
         "ignored",
+        |_| panic!("cancelled before staging"),
         || true,
         |_: AdvisorEvent| panic!(),
         true,
@@ -156,6 +194,7 @@ fn requests_without_web_access_do_not_consume_the_prepared_session() {
     let review = chat_reply(
         &exe,
         "private question",
+        |_| Ok(vec![]),
         || false,
         |_| {},
         false,
@@ -165,6 +204,7 @@ fn requests_without_web_access_do_not_consume_the_prepared_session() {
     let chat = chat_reply(
         &exe,
         "private question",
+        |_| Ok(vec![]),
         || false,
         |_| {},
         true,

@@ -1,0 +1,310 @@
+html.advisor-host,
+.advisor-host body,
+.advisor-host #root {
+  background: transparent !important;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+.da {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font: 500 14px/1.5 var(--font-ui);
+  color: var(--ink);
+  user-select: none;
+  --icon-size: 18px;
+}
+.da-wave,
+.da-shape {
+  position: absolute;
+  inset: 0;
+  fill: black;
+  pointer-events: none;
+}
+.da-grip {
+  position: absolute;
+  /* Menu buttons animate out from here. Keep the initial drag on the grip. */
+  z-index: 3;
+  cursor: grab;
+  touch-action: none;
+  background: transparent;
+  outline-offset: -3px;
+}
+.da-grip:active {
+  cursor: grabbing;
+}
+.da-fan {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.da-orb {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  left: -22px;
+  top: -22px;
+  border-radius: 50%;
+  background: #000;
+  color: white;
+  --icon-size: 20px;
+  box-shadow:
+    0 3px 9px #070e1a21,
+    inset 0 0 0 1px #ffffff24;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.18);
+  pointer-events: none;
+  transition:
+    transform 0.16s ease-in,
+    opacity 0.11s,
+    visibility 0.16s;
+}
+.da-fan.open .da-orb {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(var(--dx), var(--dy)) scale(var(--zoom, 1));
+  transition:
+    transform 0.235s cubic-bezier(0.2, 0.84, 0.32, 1.24) var(--lag),
+    opacity 0.11s var(--lag),
+    background-color 0.12s;
+}
+.da-fan.open .da-orb:is(:hover, :focus-visible) {
+  --zoom: 1.07;
+  background: #30333b;
+  transition-delay: 0s;
+  z-index: 2;
+}
+.da-orb span {
+  position: absolute;
+  width: max-content;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #fff;
+  background: #000;
+  pointer-events: none;
+}
+.da-orb .left {
+  right: calc(100% + 7px);
+}
+.da-orb .right {
+  left: calc(100% + 7px);
+}
+.da-orb .up {
+  bottom: calc(100% + 7px);
+}
+.da-orb .down {
+  top: calc(100% + 7px);
+}
+.da-panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: var(--dialog-shadow);
+  overflow: hidden;
+}
+.da-panel header,
+.da-panel footer,
+.da-image {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.da-panel header {
+  border-bottom: 1px solid var(--line);
+  min-height: 54px;
+}
+.da-panel header strong {
+  font-size: 16px;
+}
+.da-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-size: 13px;
+  min-height: 32px;
+}
+.da-panel button:hover {
+  background: var(--hover);
+}
+.da-panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.da-panel .da-studio {
+  margin-left: auto;
+  color: var(--sub);
+  --icon-size: 15px;
+}
+.da-panel .da-primary {
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+  margin-left: auto;
+  padding: 7px 12px;
+}
+.da-panel .da-primary:hover {
+  background: var(--action-hover);
+}
+.da-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 14px;
+  user-select: text;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.da-panel .da-row {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  gap: 3px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.da-row b,
+.da-row span {
+  max-width: 100%;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.da-row b {
+  font-size: 14px;
+}
+.da-row span,
+.da-panel small,
+.da-scroll > p,
+.da-image span,
+.da-welcome p {
+  color: var(--sub);
+  font-size: 13px;
+}
+.da-panel textarea,
+.da-panel input[type="search"] {
+  padding: 11px 13px;
+  margin: 12px 12px 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  resize: none;
+  user-select: text;
+}
+.da-panel textarea {
+  height: 90px;
+}
+.da-panel textarea.da-memo {
+  flex: 1;
+}
+.da-panel .da-image img {
+  object-fit: contain;
+  max-width: 140px;
+  height: 70px;
+  border-radius: 6px;
+}
+.da-image button {
+  margin-left: auto;
+}
+.da-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  height: 100%;
+  padding: 25px;
+  --icon-size: 24px;
+}
+.da-welcome h2,
+.da-scroll h2 {
+  font-size: 18px;
+}
+.da-turn > div:first-child {
+  margin: 8px 0 14px auto;
+  max-width: 92%;
+  width: fit-content;
+  border-radius: 13px;
+  background: var(--panel);
+  white-space: pre-wrap;
+  padding: 10px 13px;
+}
+.da-partial {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.da-scroll .prose,
+.da-partial {
+  padding: 0;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.da-turn + .da-turn {
+  margin-top: 22px;
+}
+.da-scroll button.underline {
+  display: inline;
+  padding: 0;
+  min-height: auto;
+  font-size: inherit;
+}
+.da-panel [role="alert"] {
+  color: var(--error);
+  padding: 8px 14px;
+  max-height: 96px;
+  overflow: auto;
+  font-size: 13px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.da-cut {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  background: #0001;
+  touch-action: none;
+}
+.da-cut strong {
+  position: absolute;
+  top: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  background: black;
+  color: white;
+  border-radius: 12px;
+  pointer-events: none;
+}
+.da-cut div {
+  position: absolute;
+  outline: 2px solid #548dff;
+  box-shadow: 0 0 0 9999px #0005;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .da-fan .da-orb {
+    animation: none;
+    transition: none !important;
+  }
+}

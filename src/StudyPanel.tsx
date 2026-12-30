@@ -12,6 +12,8 @@ import {
 import { when, type Draft } from "./model";
 import { Button } from "./ui";
 import { PanelHeader } from "./WritingPanel";
+import { currentCheck } from "./reflection";
+import { Comparison } from "./ReflectionPanel";
 import {
   addQuestion,
   locate,
@@ -317,13 +319,16 @@ export function WrapUp({
   draft: Draft;
   study: Study;
   close: () => void;
-  finish: () => Promise<boolean>;
+  finish: (question: string) => Promise<boolean>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const left = outstanding(study);
   const saved = revisitTurns(study);
+  const check = currentCheck(study);
+  const [next, setNext] = useState(study.resume?.question ?? "");
+  const notes = study.chat?.filter((t) => t.savedReply).slice(-3) ?? [];
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -342,9 +347,37 @@ export function WrapUp({
       <div className="studySummary">
         <small className="studyHint">
           <History />
-          학습 마무리 · {draft.title || "제목 없는 글"}
+          학습 마무리 ·{" "}
+          {draft.title || (check ? "내 설명의 근거 확인" : "제목 없는 글")}
         </small>
         <h2 id="wrap-heading">{study.goal || "오늘은 여기까지"}</h2>
+        {check && <Comparison turn={check} />}
+        {check?.reflection?.draft && (
+          <small>다시 쓰던 설명은 임시 저장돼요.</small>
+        )}
+        {!check && notes.length > 0 && (
+          <details open>
+            <summary>대화에서 담은 말</summary>
+            {notes.map((t) => (
+              <p key={t.id}>{t.savedReply}</p>
+            ))}
+          </details>
+        )}
+        <label className="nextStudy">
+          다음에 이어갈 질문 <small>선택</small>
+          <textarea
+            className="field"
+            rows={2}
+            maxLength={500}
+            disabled={saving}
+            placeholder="다음에 확인하고 싶은 게 있나요?"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+          />
+        </label>
+        <small className="studyHint">
+          남은 질문은 그대로 두고 마쳐도 돼요.
+        </small>
         {study.position?.excerpt && (
           <>
             <small>마지막으로 쓰던 문단</small>
@@ -388,14 +421,14 @@ export function WrapUp({
       </div>
       <footer>
         <Button onClick={close} disabled={saving}>
-          계속 쓰기
+          계속 공부하기
         </Button>
         <Button
           variant="primary"
           disabled={saving}
           onClick={async () => {
             setSaving(true);
-            if (!(await finish())) {
+            if (!(await finish(next))) {
               setSaving(false);
               setFailed(true);
             }

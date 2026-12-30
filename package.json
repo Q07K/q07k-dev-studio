@@ -1,6 +1,6 @@
 {
   "name": "tech-studio",
-  "version": "0.12.24",
+  "version": "0.26.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,8 @@
     "playground": "vite --host 127.0.0.1 --port 1421 --strictPort --open /?playground",
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:desktop": "node tests/e2e/desktop-advisor.mjs",
+    "test:writing": "node tests/e2e/write-from-records.mjs",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "package": "tauri build --no-bundle",

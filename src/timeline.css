@@ -1,0 +1,543 @@
+.learnTimeline {
+  container-type: inline-size;
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+  --tracks: clamp(108px, 19cqi, 180px) repeat(7, minmax(0, 1fr));
+}
+.learnTimeline .sectionTitle {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  min-height: 36px;
+}
+.learnTimeline .sectionTitle > button {
+  justify-self: end;
+}
+.ltPeriod,
+.ltMeta,
+.ltMeta > div,
+.ltLegend,
+.ltLegend small,
+.ltName,
+.ltBar,
+.ltMark,
+.ltEmpty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ltPeriod {
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.ltPeriod span {
+  width: 94px;
+  text-align: center;
+}
+.ltPeriod button:disabled,
+.ltMeta button:disabled {
+  background: transparent;
+  opacity: 0.4;
+}
+/* Both grids reserve the same scrollbar even when a week has no records. */
+.ltDates,
+.ltChart {
+  scrollbar-gutter: stable;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ltDates,
+.ltGrid {
+  display: grid;
+  grid-template-columns: var(--tracks);
+}
+.ltDates {
+  height: 36px;
+  align-items: center;
+}
+.ltDates small {
+  text-align: center;
+  white-space: nowrap;
+}
+.ltDates small:first-child {
+  text-align: left;
+  padding-left: 8px;
+}
+.ltDates em {
+  font-style: normal;
+}
+.ltDates [aria-current] span {
+  color: var(--action-primary-fg);
+  background: var(--action-primary-bg);
+  padding: 4px 8px;
+  border-radius: var(--radius-small);
+}
+.ltChart {
+  height: 184px;
+  overflow-anchor: none;
+  box-shadow: 0 1px var(--line);
+}
+.ltGrid {
+  position: relative;
+  isolation: isolate;
+}
+.ltColumn {
+  grid-row: 1/-1;
+  border-left: 1px dashed var(--line);
+  position: relative;
+  z-index: -2;
+}
+.ltColumn[data-empty="true"] {
+  background: var(--panel);
+}
+.ltColumn[data-today="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  inset-block: 0;
+  width: 1px;
+  background: var(--field-hover);
+}
+.ltLane {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  box-shadow: inset 0 1px var(--line);
+}
+.ltName {
+  grid-column: 1;
+  padding-inline: 8px;
+  font-weight: 550;
+  min-width: 0;
+}
+.ltName[data-child="true"] {
+  color: var(--sub);
+  font-size: 13px;
+  padding-left: 16px;
+  gap: 4px;
+}
+.ltName span,
+.ltBar span,
+.ltMark span,
+.ltMeta > small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+.ltBar,
+.ltMark {
+  min-width: 0;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 550;
+  margin: 0 3px;
+  padding: 0 6px;
+  gap: 4px;
+  border-radius: var(--radius-control);
+  height: 32px;
+  background: var(--hover);
+  position: relative;
+}
+.ltBar[data-linked="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
+}
+.ltBar:hover {
+  background: color-mix(in srgb, var(--selection-bg), var(--accent) 15%);
+}
+.ltBar[aria-expanded="true"] {
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+}
+.ltBar[aria-expanded="true"]:hover {
+  background: var(--action-hover);
+}
+.ltBar[data-single="true"] {
+  font-size: 12px;
+}
+.ltBar svg {
+  width: 14px;
+}
+.ltMark {
+  flex-direction: column;
+  background: none;
+  gap: 1px;
+  padding: 0;
+  font-size: 11px;
+}
+.ltDiamond {
+  flex: none;
+  display: block;
+  margin: 3px;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: var(--accent);
+  outline: 2px solid var(--bg);
+}
+.ltMark span {
+  background: var(--bg);
+  padding: 0 3px;
+  border-radius: 4px;
+  max-width: 100%;
+}
+.ltMark:hover span,
+.ltMark[aria-expanded="true"] span {
+  background: var(--action-primary-bg);
+  color: var(--action-primary-fg);
+}
+.ltLink {
+  position: relative;
+  margin-block: 23px;
+  pointer-events: none;
+}
+.ltLink > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  overflow: visible;
+}
+.ltLink > svg path {
+  fill: none;
+  stroke: var(--field-hover);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.ltLink[data-active="true"] > svg path {
+  stroke: var(--accent);
+}
+.ltLink button {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  pointer-events: auto;
+}
+.ltLink button[data-return="true"] svg {
+  transform: rotate(-90deg);
+}
+.ltLink button:hover {
+  color: var(--action-primary-fg);
+  background: var(--accent);
+}
+.ltLink button svg {
+  width: 13px;
+  height: 13px;
+}
+.ltEmpty {
+  grid-column: 1/-1;
+  grid-row: 1/-1;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--sub);
+  background: var(--panel);
+  border-radius: var(--radius-panel);
+}
+.ltLegend {
+  height: 42px;
+  gap: 16px;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.ltLegend small {
+  gap: 5px;
+}
+.ltLegend small:last-child {
+  margin-left: auto;
+}
+.ltLegend small:first-child i {
+  width: 18px;
+  height: 10px;
+  background: var(--selection-bg);
+  border-radius: 3px;
+}
+.ltLegend small:nth-child(2) i {
+  width: 20px;
+  border-top: 1.5px dashed var(--accent);
+}
+.ltDetail {
+  position: fixed;
+  inset: auto;
+  width: min(380px, 100vw - 24px);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--dialog-shadow);
+  overflow: visible;
+  outline: none;
+}
+.ltDetail::before {
+  content: "";
+  position: absolute;
+  left: var(--tip-x);
+  top: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  transform: translate(-50%, -55%) rotate(45deg);
+}
+.ltDetail[data-side="above"]::before {
+  top: 100%;
+  transform: translate(-50%, -45%) rotate(225deg);
+}
+.ltCard {
+  max-height: min(360px, 100dvh - 28px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  padding: 8px 16px 12px;
+}
+.ltMeta {
+  margin-right: -6px;
+  gap: 4px;
+}
+.ltMeta > small {
+  margin-right: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+.ltMeta > div {
+  gap: 0;
+  flex: none;
+}
+.ltMeta > div small {
+  min-width: 40px;
+  text-align: center;
+}
+/* Keep the paging buttons still when the next record has longer text. */
+.ltInfo[data-multiple="true"] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 104px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ltInfo > strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 6px 0 8px;
+  font-size: var(--body-size);
+  line-height: var(--body-line);
+  overflow-wrap: anywhere;
+}
+.ltBody {
+  color: var(--sub);
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+}
+.ltBody > div {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 6px;
+}
+.ltBody > div + div {
+  margin-top: 6px;
+}
+.ltBody small {
+  font-weight: 600;
+  line-height: inherit;
+}
+.ltBody > p,
+.ltPreview .prose {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* Preserve inline emphasis but keep every Markdown block on the preview grid. */
+.ltPreview {
+  min-width: 0;
+  max-height: 40px;
+  overflow: hidden;
+}
+.ltPreview .prose {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  max-height: 40px;
+}
+.ltPreview
+  .prose
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    p,
+    ol,
+    ul,
+    li,
+    blockquote,
+    pre,
+    table,
+    thead,
+    tbody,
+    tr,
+    td,
+    th,
+    code
+  ) {
+  display: inline;
+  line-height: inherit;
+  font-size: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  white-space: normal;
+}
+.ltPreview .prose :is(h1, h2, h3, h4, h5, h6, p, li, pre, td, th)::after {
+  content: " ";
+}
+.ltPreview .prose li::before {
+  content: "• ";
+}
+.ltPreview .prose :is(hr, input) {
+  display: none;
+}
+.ltPreview .prose :is(h1, h2, h3, h4, h5, h6, strong) {
+  font-weight: 650;
+  color: var(--ink);
+}
+.ltFull {
+  margin: auto;
+  width: min(580px, 92vw);
+  height: min(480px, 80dvh);
+  color: var(--ink);
+  background: var(--bg);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--dialog-shadow);
+}
+.ltFull[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 32px minmax(0, 1fr);
+  gap: 16px;
+}
+.ltFull header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ltFull > div {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.ltFull > div > h3 {
+  margin-block: 8px 16px;
+  font-size: 16px;
+  line-height: 24px;
+}
+.ltFull .prose {
+  padding: 0;
+  margin-block: 4px 16px;
+}
+.ltActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ltActions > :first-child {
+  margin-right: auto;
+  margin-left: -8px;
+}
+.ltActions .isPrimary {
+  padding-inline: 12px;
+  gap: 4px;
+}
+@media (max-height: 950px) {
+  .learnTimeline {
+    margin-top: 12px;
+  }
+  .learnTimeline .sectionTitle {
+    min-height: 32px;
+    margin-bottom: 2px;
+  }
+  .ltDates,
+  .ltLegend {
+    height: 32px;
+  }
+}
+@container (max-width:600px) {
+  .ltGrid,
+  .ltDates {
+    grid-template-columns: 86px repeat(7, minmax(0, 1fr));
+  }
+  .ltDates em,
+  .ltBar svg,
+  .ltLegend small:last-child {
+    display: none;
+  }
+  .ltName,
+  .ltName[data-child="true"] {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .ltBar {
+    font-size: 12px;
+    margin-inline: 2px;
+    padding-inline: 3px;
+  }
+}
+@container (max-width:510px) {
+  .learnTimeline .sectionTitle {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .ltPeriod {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .ltLegend {
+    gap: 8px;
+    padding-inline: 0;
+  }
+  .ltLegend small {
+    font-size: 11px;
+  }
+  .ltDates,
+  .ltGrid {
+    grid-template-columns: 68px repeat(7, minmax(0, 1fr));
+  }
+  .ltBar,
+  .ltBar[data-single="true"] {
+    font-size: 11px;
+    margin-inline: 1px;
+    padding-inline: 2px;
+  }
+  .ltActions button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .ltBody > div {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+}

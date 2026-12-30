@@ -58,9 +58,7 @@
   margin: 0 0 16px auto;
 }
 .promptPreview {
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
+  max-height: calc(5 * var(--ui-line));
   overflow: hidden;
 }
 .pastedText summary,
@@ -89,7 +87,7 @@
 .expandPrompt[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
-.pastedText > div {
+.pastedText > pre {
   margin-top: 6px;
   border-left: 2px solid var(--accent);
   padding-left: 10px;
@@ -102,10 +100,22 @@
   margin-top: 6px;
 }
 .chat .prose {
+  white-space: normal;
   font-size: var(--ui-size);
   line-height: var(--ui-line);
   overflow-x: auto;
   padding-bottom: 0;
+}
+.chat .prose p {
+  white-space: pre-line;
+}
+.chat .prose blockquote {
+  white-space: normal;
+  background: transparent;
+  max-height: none;
+  margin-block: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  font: inherit;
 }
 .chat .prose > :first-child {
   margin-top: 0;
@@ -322,7 +332,7 @@
   border-radius: var(--radius-control);
   background: var(--bg);
 }
-.composeAI:has(textarea:focus) {
+.composeAI:focus-within {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
 }
 .composeTools {
@@ -352,9 +362,43 @@
 .composeAI small {
   order: -1;
 }
-.chat .composeAI textarea {
+.chat .composeAI textarea,
+.chatInput {
   flex: 1 1 0;
   min-width: 0;
+}
+.chatInput .cm-editor {
+  outline: none;
+}
+.chatInput .cm-editor .cm-scroller {
+  font-family: var(--font-ui);
+  line-height: var(--ui-line);
+  max-height: min(22vh, 180px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.chatInput .cm-content {
+  padding-block: 6px;
+  min-height: var(--control-small);
+  caret-color: var(--accent);
+}
+.chatInput .cm-placeholder {
+  color: var(--quiet);
+}
+.chatInput .mdHeading {
+  font-size: var(--body-size);
+  font-weight: 650;
+}
+.chatInput .mdQuote {
+  position: relative;
+  color: var(--sub);
+  padding-block: var(--space-1);
+}
+.chatInput .mdCode {
+  font-family: Consolas, monospace;
+  background: var(--tint);
+}
+.chat .composeAI textarea {
   min-height: var(--control-small);
   max-height: min(22vh, 180px);
   padding: 6px var(--space-1);

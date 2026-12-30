@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-14
-related: [shared/decisions/studio-purpose.md, shared/decisions/studio-reading.md, shared/decisions/learning-habit.md, shared/decisions/static-recommendations.md, shared/requirements/publication-management.md, shared/roadmap.md, shared/design/studio-responsibilities.md, shared/decisions/note-authorship.md]
+related: [shared/decisions/studio-purpose.md, shared/decisions/studio-reading.md, shared/decisions/learning-habit.md, shared/decisions/static-recommendations.md, shared/requirements/publication-management.md, shared/roadmap.md, shared/design/studio-responsibilities.md, shared/decisions/note-authorship.md, shared/requirements/studio-mrd.md]
 ---
 
 # Q07K.dev Blog와 Studio의 목적과 역할
@@ -33,6 +33,7 @@ related: [shared/decisions/studio-purpose.md, shared/decisions/studio-reading.md
 
 ### Studio에서 작성자가 하는 일
 
+- 작성자가 기존 도구에서 Studio로 옮길 이유와 학습 성과를 확인할 기준은 `shared/requirements/studio-mrd.md`에서 다룸
 - 각 역할 안에서 해결할 질문과 기록의 경계는 `shared/design/studio-responsibilities.md`에서 검토함
 
 | 역할 | 작성자에게 제공할 경험 |

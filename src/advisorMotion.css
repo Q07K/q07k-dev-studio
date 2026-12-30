@@ -1,0 +1,169 @@
+.motion-demo {
+  --label: light-dark(#253242, #ebeff7);
+  --control: light-dark(#e7ecf2, #343a45);
+  --paper: light-dark(#f6f8fb, #21252c);
+  color: var(--label);
+  font:
+    500 13px/1.35 "Pretendard",
+    "Segoe UI",
+    "Malgun Gothic",
+    sans-serif;
+  user-select: none;
+  container-type: inline-size;
+}
+.motion-demo .motion-display {
+  position: relative;
+  height: clamp(300px, 54cqw, 390px);
+  background:
+    radial-gradient(
+      ellipse 65% 95% at 84% 102%,
+      #c1cae6 1%,
+      #b7c9e53b 56%,
+      transparent 67%
+    ),
+    radial-gradient(
+      ellipse 85% 95% at 9% 103%,
+      #f7ceb9 0%,
+      #f5d9ca 22%,
+      #fbdfcb55 55%,
+      transparent 78%
+    ),
+    linear-gradient(161deg, #93b4dc 0%, #b6d1ee 27%, #dae5ef 57%, #f6e5dd 86%);
+  border: 0;
+  border-radius: 20px;
+  box-shadow:
+    inset 0 0 0 1px #0001,
+    0 6px 16px #0b17331a;
+  isolation: isolate;
+  overflow: hidden;
+}
+.motion-demo .motion-display::before,
+.motion-demo .motion-display::after {
+  content: "";
+  position: absolute;
+  width: 138%;
+  height: 95%;
+  border-radius: 50%;
+  transform: rotate(-14deg);
+  box-shadow:
+    inset 0 1px 1px #fffffff0,
+    0 -8px 24px #6e8db51c;
+  pointer-events: none;
+}
+.motion-demo .motion-display::before {
+  top: 76%;
+  left: 3%;
+  background: linear-gradient(165deg, #eaf3fdbb, #99bde4 35%, #678ab1);
+}
+.motion-demo .motion-display::after {
+  top: 80%;
+  right: 4%;
+  transform: rotate(10deg);
+  background: linear-gradient(128deg, #c9e2f6, #b5cde9 29%, #809cc7 65%);
+}
+.motion-demo canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.motion-demo .motion-handle {
+  position: absolute;
+  z-index: 2;
+  width: 60px;
+  height: 60px;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: grab;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.motion-demo .motion-handle:active {
+  cursor: grabbing;
+}
+.motion-demo .motion-handle:focus-visible {
+  outline: 2px solid #4169ad;
+}
+.motion-demo .motion-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 2px 4px;
+}
+.motion-demo .motion-foot > span {
+  flex: 1;
+  white-space: nowrap;
+  letter-spacing: -0.025em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.motion-demo .motion-foot svg {
+  width: 48px;
+  height: 32px;
+  fill: var(--label);
+}
+.motion-demo .motion-foot button {
+  font: inherit;
+  color: var(--label);
+  background: var(--control);
+  border: 0;
+  border-radius: 50px;
+  min-height: 36px;
+  padding: 0 15px;
+  white-space: nowrap;
+  transition:
+    background 150ms,
+    color 150ms,
+    transform 120ms ease-out;
+}
+.motion-demo .motion-foot button:active {
+  transform: scale(0.955);
+}
+.motion-demo .motion-foot button.motion-slow[aria-pressed="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 5px 2px 0;
+  background: currentColor;
+  border-radius: 50%;
+}
+@media (hover: hover) {
+  .motion-demo .motion-foot button:hover {
+    box-shadow:
+      0 0 0 2px var(--paper),
+      0 0 0 3px var(--label);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-demo .motion-foot button {
+    transition: none;
+    transform: none;
+  }
+}
+.motion-demo .motion-foot button.motion-toss,
+.motion-demo .motion-foot button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--label);
+}
+@container (max-width:495px) {
+  .motion-demo .motion-foot > span {
+    flex-basis: 100%;
+  }
+  .motion-demo .motion-foot button {
+    flex: 1;
+    padding: 0 8px;
+  }
+}
+@media (pointer: coarse) {
+  .motion-demo .motion-foot button {
+    min-height: 44px;
+  }
+}

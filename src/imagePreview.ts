@@ -1,6 +1,7 @@
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { invoke } from "@tauri-apps/api/core";
 import { syntaxTree } from "@codemirror/language";
+import { studioImages } from "./blocks";
 
 class InlineImage extends WidgetType {
   constructor(
@@ -46,17 +47,14 @@ class InlineImage extends WidgetType {
 export function imagePreview(id: string) {
   return EditorView.decorations.compute(["doc", "selection"], (state) => {
     const ranges = [];
-    for (const m of state.doc
-      .toString()
-      .matchAll(/!\[([^\]\n]*)\]\(\/assets\/(studio-[a-f0-9]{64}\.png)\)/g)) {
-      const from = m.index,
-        to = from + m[0].length;
-      const node = syntaxTree(state).resolveInner(from + 1, 1);
-      if (node.name !== "Image" && node.parent?.name !== "Image") continue;
+    for (const { from, to, name, alt } of studioImages(
+      state.doc.toString(),
+      syntaxTree(state),
+    )) {
       if (state.selection.ranges.some((r) => r.from < to && r.to > from))
         continue;
       ranges.push(
-        Decoration.replace({ widget: new InlineImage(id, m[2], m[1]) }).range(
+        Decoration.replace({ widget: new InlineImage(id, name, alt) }).range(
           from,
           to,
         ),

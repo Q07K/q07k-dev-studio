@@ -1,25 +1,78 @@
 import { invalidateLimits } from "./limitsStore";
+import { EditorState, Text } from "@codemirror/state";
+import { trackPassages } from "./passageTracking";
+import { canRecord, snapshot } from "./versions";
+import {
+  assemble,
+  connectWeave,
+  materials,
+  startWeave,
+  weaveError,
+  type Weave,
+} from "./weave";
+import { GuideButton, guideShortcut } from "./Guide";
+import { screenGuide } from "./guideModel";
+import { peerContext } from "./peerQuestions";
 import { feedbackRequest } from "./versions";
 import { linkFeedback, pendingLines } from "./feedback";
-import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
-import { Home, Growth } from "./Workspace";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  lazy,
+  Suspense,
+} from "react";
+import { Home, Growth, type HomePosition } from "./Workspace";
+import {
+  TopicHome,
+  TopicList,
+  TopicSide,
+  TopicTabs,
+  TopicBody,
+  type TopicContext,
+} from "./TopicWorkspace";
+import { askStudy, useTopicAdvisor, type TopicChange } from "./useTopicAdvisor";
+import {
+  addQuestion,
+  fromDraft,
+  patchArticle,
+  publicReading,
+  question,
+  readyDraft,
+  type Topic,
+  type Stage,
+} from "./topics";
+import { rememberNoteDay } from "./studyTimeline";
 import { Trash, fileStatus, stamp } from "./FileInfo";
 import { words, type Origin } from "./learning";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { trackReply, type AdvisorEvent, type AdvisorStream } from "./advisor";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+import {
+  desktopChannel,
+  desktopDraft,
+  desktopRecords,
+  type DesktopAction,
+  type DesktopChange,
+  type DesktopQuestion,
+} from "./desktopRecords";
 import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   CornerDownLeft,
   FileText,
   Files,
   FolderOpen,
   History,
+  MessageSquareText,
   PanelLeft,
   PenLine,
   Plus,
@@ -42,8 +95,11 @@ import { loadPanelFolded, savePanelFolded } from "./panelSplit";
 import { Artwork } from "./Artwork";
 import {
   type Citation,
+  bodyRevision,
   initialStudy,
   chatHistory,
+  isPeerThread,
+  peerThread,
   threadTurns,
   switchThread,
   mainThread,
@@ -72,8 +128,12 @@ import {
 const Editor = lazy(() =>
   import("./Editor").then((m) => ({ default: m.Editor })),
 );
+const WriteFromRecords = lazy(() => import("./WriteFromRecords"));
 
 const labels = {
+  weave: "기록으로 쓰기",
+  topics: "학습 주제",
+  topic: "주제 작업실",
   home: "홈",
   notes: "학습 키워드",
   growth: "나의 성장",
@@ -89,24 +149,35 @@ const labels = {
 type View = keyof typeof labels;
 type Route = {
   view: View;
+  work?: string;
+  topic?: string;
+  stage?: Stage;
+  returnPlan?: string;
+  homePosition?: { scrollTop: number; content?: HomePosition };
   id?: string;
   filter?: string;
   query?: string;
   inquiry?: string;
   showVersions?: boolean;
+  desktopThread?: string;
   blank?: Draft;
+  blankStudy?: Study;
 };
 const uid = () => crypto.randomUUID();
 const byTime = (a: { time: number }, b: { time: number }) => b.time - a.time;
 const statuses = ["검증 전", "부분", "통과"];
 
-function draftLabel(d: Draft) {
+function draftLabel(d: Draft, study?: Study) {
   return (
     d.title.trim() ||
     d.body
       .trimStart()
       .match(/^#\s+([^\n]+)/)?.[1]
       ?.trim() ||
+    study?.chat
+      ?.find((t) => isPeerThread(t.thread))
+      ?.question.trim()
+      .slice(0, 48) ||
     "제목 없는 글"
   );
 }
@@ -211,11 +282,22 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     state = useRef(journal);
   const [route, setRoute] = useState<Route>(() =>
     journal.writing && drafts.some((d) => d.id === journal.lastDraft)
-      ? { view: "edit", id: journal.lastDraft! }
+      ? {
+          view: "edit",
+          id: journal.lastDraft!,
+          topic: journal.topics?.find(
+            (t) =>
+              t.id === journal.lastTopic &&
+              t.plans.some((p) => p.draft === journal.lastDraft),
+          )?.id,
+          stage: "write",
+        }
       : { view: "home" },
   );
   const { view, id, filter = "", query = "" } = route;
+  const blankStudy = route.blankStudy ?? initialStudy;
   const history = useRef<Route[]>([]);
+  const homePosition = useRef<() => HomePosition>(null);
   const [status, setStatus] = useState("저장됨"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -228,7 +310,9 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         setStatus,
       ),
   );
-  const [closed, setClosed] = useState(() => loadPanelFolded("sidebar") ?? false),
+  const [closed, setClosed] = useState(
+      () => loadPanelFolded("sidebar") ?? false,
+    ),
     [reveal, setReveal] = useState(false),
     [just, setJust] = useState(false);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
@@ -300,8 +384,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     (e.prompt.text + " " + e.body).toLowerCase().includes(term),
   );
 
-  function update(patch: Partial<Journal>, event?: string) {
+  function update(patch: Partial<Journal>, event?: string, note?: Draft) {
     const j = { ...state.current, ...patch };
+    if (note) {
+      j.noteDays = rememberNoteDay(state.current, note);
+    }
     if (event) {
       const date = day();
       j.days = {
@@ -326,12 +413,29 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     setReveal(false);
     setJust(false);
     setActivity(false);
-    if (main.current) main.current.scrollTop = 0;
+    if (main.current && dest.view !== "home") main.current.scrollTop = 0;
     void queue.flush();
   }
+  useLayoutEffect(() => {
+    if (route.view === "home" && main.current)
+      main.current.scrollTop = route.homePosition?.scrollTop ?? 0;
+  }, [route]);
   function go(to: View, opts: Omit<Route, "view"> = {}) {
     if (to === "home") history.current = [];
-    else if (to !== view || to === "read" || (to === "edit" && opts.id !== id))
+    else if (view === "home")
+      history.current.push({
+        view,
+        homePosition: {
+          scrollTop: main.current?.scrollTop ?? 0,
+          content: homePosition.current?.(),
+        },
+      });
+    else if (
+      to !== view ||
+      to === "read" ||
+      (to === "topic" && opts.stage !== route.stage) ||
+      (to === "edit" && opts.id !== id)
+    )
       history.current.push(route);
     change({ view: to, ...opts });
   }
@@ -383,7 +487,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     queue.put(d.id + ".md", draftText(d));
     setDrafts((old) => [d, ...old.filter((x) => x.id !== d.id)]);
     const studies = state.current.studies;
-    const prior = studies?.[d.id] ?? initialStudy;
+    const prior = studies?.[d.id] ?? (d.id === id ? blankStudy : initialStudy);
     update(
       {
         lastDraft: d.id,
@@ -391,11 +495,12 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         ...(edit ? { studies: { ...studies, [d.id]: edit(prior) } } : {}),
       },
       "원고 작성",
+      drafts.find((draft) => draft.id === d.id) ?? d,
     );
   }
   function saveStudy(d: Draft, patch: Partial<Study>) {
     const studies = state.current.studies;
-    const prior = studies?.[d.id] ?? initialStudy;
+    const prior = studies?.[d.id] ?? blankStudy;
     const working =
       !!patch.chat ||
       (!patch.activeThread &&
@@ -421,8 +526,14 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         !next.milestones?.length &&
         !next.versions?.length &&
         !next.scene
-      )
+      ) {
+        if (patch.activeThread || "opening" in patch)
+          setRoute((current) => ({
+            ...current,
+            blankStudy: next,
+          }));
         return;
+      }
       writeDraft(d);
     }
     update(
@@ -431,20 +542,33 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         lastDraft: d.id,
         writing: !next.finishedAt,
       },
-      patch.versions
-        ? "노트 버전"
-        : patch.questions
-          ? "탐구 기록"
-          : patch.milestones
-            ? "성장 기록"
-            : patch.origin
-              ? "탐구 연결"
-              : patch.sources
-                ? "자료 조사"
-                : undefined,
+      patch.chat?.some(
+        (turn, i) =>
+          turn.reflection?.time &&
+          turn.reflection.time !== prior.chat?.[i]?.reflection?.time,
+      )
+        ? "성장 기록"
+        : patch.versions
+          ? "노트 버전"
+          : patch.questions
+            ? "탐구 기록"
+            : patch.milestones
+              ? "성장 기록"
+              : patch.origin
+                ? "탐구 연결"
+                : patch.sources
+                  ? "자료 조사"
+                  : working
+                    ? "노트 활동"
+                    : undefined,
+      working ? d : undefined,
     );
   }
   const requests = useRef(new Map<string, string>());
+  const desktopBus = useRef<BroadcastChannel | null>(null);
+  function notifyDesktop(change: DesktopChange) {
+    desktopBus.current?.postMessage({ change });
+  }
   const [streams, setStreams] = useState<Record<string, AdvisorStream>>({});
   const currentRequest = active
     ? requests.current.get(
@@ -459,10 +583,13 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     inline?: Citation,
     reviewVersion?: number,
     feedback = false,
+    desktop?: DesktopQuestion & { thread: string },
   ) {
     const id = draft.id;
-    const study = state.current.studies?.[id] ?? initialStudy;
-    const thread = inline ? uid() : (study.activeThread ?? mainThread);
+    const study =
+      state.current.studies?.[id] ?? (desktop ? initialStudy : blankStudy);
+    const thread =
+      desktop?.thread ?? (inline ? uid() : (study.activeThread ?? mainThread));
     const key = id + "/" + thread;
     if (!question.trim() || requests.current.has(key)) return;
     const attached = feedback
@@ -470,51 +597,94 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       : undefined;
     if (feedback && (!attached || study.quote || inline || reviewVersion))
       return;
-    const request = uid();
+    const request = desktop?.request ?? uid();
     const tracker = trackReply(performance.now());
     const initial = tracker.snapshot();
     setStreams((prev) => ({ ...prev, [request]: initial }));
-    const history = chatHistory(threadTurns(study, thread));
-    const citations = inline
-      ? [inline]
-      : (study.citations ?? (study.quote ? [{ text: study.quote }] : []));
+    const peer = isPeerThread(thread) && !feedback && !reviewVersion;
+    const intro =
+      peer && study.opening?.thread === thread ? [study.opening] : [];
+    const turns = [...threadTurns(study, thread), ...intro];
+    const history = chatHistory(turns);
+    const citations = desktop
+      ? []
+      : inline
+        ? [inline]
+        : (study.citations ?? (study.quote ? [{ text: study.quote }] : []));
     requests.current.set(key, request);
-    saveStudy(draft, {
-      ...switchThread(study, thread),
-      ...(attached && { versions: attached.versions }),
-      chat: [
-        ...(study.chat ?? []),
+    const chat = [
+      ...(study.chat ?? []),
+      ...intro,
+      {
+        id: request,
+        time: Date.now(),
+        thread,
+        reviewVersion,
+        feedbackVersion: attached?.number,
+        feedbackLines: attached && pendingLines(attached.manuscript.body),
+        question,
+        citations,
+        sourceTurn: citations.find((c) => c.sourceTurn)?.sourceTurn,
+      },
+    ];
+    if (desktop) {
+      // Never replace unsent text, selected excerpts or the open thread in Studio.
+      update(
         {
-          id: request,
-          thread,
-          reviewVersion,
-          feedbackVersion: attached?.number,
-          feedbackLines: attached && pendingLines(attached.manuscript.body),
-          question,
-          citations,
-          sourceTurn: citations.find((c) => c.sourceTurn)?.sourceTurn,
+          studies: {
+            ...state.current.studies,
+            [id]: {
+              ...study,
+              chat,
+              ...(intro.length && { opening: undefined }),
+              workedAt: Date.now(),
+            },
+          },
         },
-      ],
-      message: "",
-      quote: undefined,
-      citations: undefined,
-    });
+        "노트 활동",
+        draft,
+      );
+    } else {
+      saveStudy(draft, {
+        ...switchThread(study, thread),
+        ...(peer && { opening: undefined }),
+        ...(attached && { versions: attached.versions }),
+        chat,
+        message: "",
+        quote: undefined,
+        citations: undefined,
+      });
+    }
+    notifyDesktop({ id, thread });
     let result;
     try {
-      if (attached && !(await queue.flush()))
+      if ((attached || desktop) && !(await queue.flush()))
         throw new Error(
           "원고를 저장하지 못해 전송하지 않았어요. 저장 후 다시 시도하세요.",
         );
       const stream = new Channel<AdvisorEvent>();
+      let lastPreview = -Infinity;
       stream.onmessage = (event) => {
         if (requests.current.get(key) !== request) return;
-        const next = tracker.receive(event, performance.now());
+        const now = performance.now();
+        const next = tracker.receive(event, now);
         setStreams((prev) => ({ ...prev, [request]: next }));
+        // Limit cross-window snapshots. Completion always triggers a full read.
+        if (
+          !desktop &&
+          event.type === "delta" &&
+          (event.reset || now - lastPreview >= 80)
+        ) {
+          lastPreview = now;
+          notifyDesktop({ id, thread, progress: { request, text: next.text } });
+        }
       };
       const answer = await invoke<string>("ask_codex", {
         stream,
+        ...(peer && { peer: true }),
         review: !!reviewVersion,
         manuscript: attached?.manuscript,
+        desktopImage: desktop?.image,
         request,
         question,
         history,
@@ -548,6 +718,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         },
       },
     });
+    notifyDesktop({ id, thread });
     void queue.flush();
   }
   async function deleteDraft(draft: Draft) {
@@ -568,15 +739,30 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     }
     setDeleteTarget(null);
   }
-  function create(title = "", content = "", refs: string[] = []) {
+  function create(
+    title = "",
+    content = "",
+    refs: string[] = [],
+    blankStudy?: Study,
+  ) {
     const time = Date.now();
     const d = { title, body: content, refs, time, created: time, id: uid() };
     if (title || content || refs.length) {
       writeDraft(d);
       go("edit", { id: d.id });
     } else {
-      go("edit", { id: d.id, blank: d });
+      go("edit", { id: d.id, blank: d, blankStudy });
     }
+  }
+  const freshPeer = useRef<string | undefined>(undefined);
+  const lastPeer = useRef<import("./study").ChatTurn | undefined>(undefined);
+  function talk() {
+    const thread = peerThread(uid());
+    freshPeer.current = thread;
+    create("", "", [], {
+      ...initialStudy,
+      activeThread: thread,
+    });
   }
   function branch(
     parent: Draft,
@@ -679,20 +865,146 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       setBusy(false);
     }
   }
+  async function fromDesktop(action: DesktopAction) {
+    switch (action.kind) {
+      case "find":
+        return desktopRecords(drafts, notes, state.current, action);
+      case "read": {
+        const item = desktopRecords(drafts, notes, state.current, action)[0];
+        if (item?.thread) {
+          const request = requests.current.get(item.id + "/" + item.thread);
+          if (request)
+            item.pending = { request, text: streams[request]?.text ?? "" };
+        }
+        return item;
+      }
+      case "source":
+        return invoke("open_source", { url: action.url });
+      case "stop":
+        return invoke("stop_chat", { request: action.request });
+      case "open": {
+        await invoke("studio_visibility", { visible: true });
+        const target = action.target;
+        if (!target || document.querySelector("dialog[open]")) return;
+        setSettings(null);
+        const study = state.current.studies?.[target.id];
+        if (target.thread && study)
+          update({
+            studies: {
+              ...state.current.studies,
+              [target.id]: { ...study, ...switchThread(study, target.thread) },
+            },
+          });
+        go(target.library ? "read" : "edit", {
+          id: target.id,
+          desktopThread: target.thread,
+        });
+        return;
+      }
+      case "memo":
+      case "send": {
+        const send = action.kind === "send" ? action.input : null;
+        const text =
+          action.kind === "memo"
+            ? action.text.trim()
+            : action.input.question.trim();
+        if (!text || (send && Array.from(text).length > 4000))
+          throw Error("질문은 1~4,000자로 입력해 주세요.");
+        const target = send?.target;
+        const draft = target
+          ? drafts.find((d) => d.id === target.id)
+          : desktopDraft(text, !send, uid(), Date.now());
+        if (!draft) throw Error("이 기록을 찾지 못했어요.");
+        if (!target) {
+          queue.put(draft.id + ".md", draftText(draft));
+          setDrafts((old) => [draft, ...old]);
+        }
+        if (send) {
+          const thread =
+            target?.thread ?? (send.peer ? peerThread(uid()) : mainThread);
+          if (requests.current.has(draft.id + "/" + thread))
+            throw Error("이 대화는 답변을 기다리고 있어요.");
+          await askAI(draft, text, undefined, undefined, false, {
+            ...send,
+            thread,
+          });
+          if (!(await queue.flush()))
+            throw Error("저장 실패 · Studio에서 저장 상태를 확인해 주세요.");
+          const turns = threadTurns(
+            state.current.studies?.[draft.id] ?? initialStudy,
+            thread,
+          );
+          return {
+            id: draft.id,
+            thread,
+            title: draft.title,
+            text: "",
+            time: draft.time,
+            peer: send.peer,
+            turns,
+          };
+        }
+        update({}, "노트 활동", draft);
+        if (!(await queue.flush()))
+          throw Error("메모 저장 실패 · Studio에서 저장 상태를 확인해 주세요.");
+        return { id: draft.id, title: draft.title, text, time: draft.time };
+      }
+    }
+  }
+  const desktopHandler = useRef(fromDesktop);
+  useLayoutEffect(() => {
+    desktopHandler.current = fromDesktop;
+  });
   useEffect(() => {
     const win = getCurrentWindow();
+    const resident = navigator.userAgent.includes("Windows");
+    const channel = new BroadcastChannel(desktopChannel);
+    desktopBus.current = channel;
+    channel.onmessage = async ({ data: { id, action } }) => {
+      if (!action) return;
+      try {
+        channel.postMessage({
+          id,
+          value: await desktopHandler.current(action),
+        });
+      } catch (error) {
+        channel.postMessage({ id, error: String(error) });
+      }
+    };
     let closing = false;
-    const stop = win.onCloseRequested(async (e) => {
-      e.preventDefault();
-      if (closing || document.querySelector("dialog[data-sending]")) return;
+    async function close(quit: boolean) {
+      if (closing) return;
+      if (document.querySelector("dialog[data-sending]")) {
+        if (quit && resident)
+          await invoke("studio_visibility", { visible: true });
+        return;
+      }
       closing = true;
-      if (await queue.flush()) await win.destroy();
-      closing = false;
+      try {
+        if (!(await queue.flush())) {
+          if (resident) await invoke("studio_visibility", { visible: true });
+          return;
+        }
+        if (quit || !resident) await win.destroy();
+        else await invoke("studio_visibility", { visible: false });
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        closing = false;
+      }
+    }
+    const quit = listen("studio-quit", () => void close(true));
+    const stop = win.onCloseRequested((e) => {
+      e.preventDefault();
+      void close(false);
     });
     const blur = () => void queue.flush();
     window.addEventListener("blur", blur);
     return () => {
       void stop.then((fn) => fn());
+      void quit.then((fn) => fn());
+      desktopBus.current = null;
+      channel.close();
       window.removeEventListener("blur", blur);
     };
   }, [queue]);
@@ -701,6 +1013,11 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       if (e.isComposing || e.keyCode === 229) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      if (e.key === "F1" && !mod && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        if (!e.repeat) guideShortcut();
+        return;
+      }
       if (deleteTarget || document.querySelector("dialog[open]")) {
         if (mod && ["s", "k", "b"].includes(key)) e.preventDefault();
         return;
@@ -774,7 +1091,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             <button className="draft" onClick={() => go("edit", { id: d.id })}>
               <span className={"book cover" + (i % 3)} />
               <span className="words">
-                <strong>{draftLabel(d)}</strong>
+                <strong>{draftLabel(d, journal.studies?.[d.id])}</strong>
                 <small className="draftStatus">
                   {fileStatus(d)} ·{" "}
                   {d.refs.length
@@ -852,8 +1169,285 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
     journal,
     edit: (id: string, inquiry?: string) => go("edit", { id, inquiry }),
   };
+  const topics = journal.topics ?? [];
+  const work = journal.weaves?.find((w) => w.id === route.work);
+  function storeWork(w: Weave) {
+    update({
+      weaves: [w, ...(state.current.weaves ?? []).filter((x) => x.id !== w.id)],
+    });
+  }
+  function openWork(
+    target?: Draft,
+    from?: Topic,
+    plan?: string,
+    fresh = false,
+  ) {
+    const pending = state.current.weaves ?? [];
+    const found =
+      !fresh &&
+      (target || from
+        ? pending.find(
+            (w) =>
+              w.target === target?.id &&
+              (!from || (w.topic === from.id && (!plan || w.plan === plan))),
+          )
+        : pending[0]);
+    if (found) {
+      go("weave", { work: found.id });
+      return;
+    }
+    const w = startWeave(uid(), target?.id);
+    if (target) {
+      w.at = target.body.length;
+      w.revision = bodyRevision(target.body);
+    }
+    const p = from?.plans.find((x) => x.id === plan);
+    w.topic = from?.id;
+    w.plan = p?.id;
+    w.focus =
+      (target && state.current.studies?.[target.id]?.readerQuestion) ||
+      p?.title ||
+      "";
+    w.title = p?.title ?? "";
+    const linked = p?.refs.length ? p.refs : [from?.focus];
+    w.keys = materials(drafts, state.current)
+      .filter(
+        (m) =>
+          (target && m.draft === target.id && m.key !== "draft/" + target.id) ||
+          (from && m.topic === from.id && linked.includes(m.question)),
+      )
+      .slice(0, 12)
+      .reverse()
+      .map((m) => m.key);
+    storeWork(w);
+    go("weave", { work: w.id });
+  }
+  async function finishWork(w: Weave) {
+    // Persist the resumable session before queuing the Markdown and its receipt.
+    if (!(await queue.flush())) return;
+    if (!state.current.weaves?.includes(w)) return;
+    const base = drafts.find((d) => d.id === w.target);
+    const problem = weaveError(w, base);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    const { body, insert, at, head } = assemble(w, base);
+    const now = Date.now();
+    const d: Draft = base
+      ? { ...base, body, time: now }
+      : {
+          id: w.id,
+          title: w.title.trim(),
+          body,
+          refs: [],
+          created: now,
+          time: now,
+        };
+    if (!base && drafts.some((x) => x.id === d.id)) {
+      setError("이미 만든 원고예요. 내 원고에서 확인하세요.");
+      return;
+    }
+    const picked = materials(drafts, state.current).filter((m) =>
+      w.keys.includes(m.key),
+    );
+    writeDraft(d, (prior) => {
+      const tr = EditorState.create({
+        doc: Text.of((base?.body ?? "").split("\n")),
+      }).update({
+        changes: { from: at, insert: Text.of(insert.split("\n")) },
+        selection: { anchor: head },
+      });
+      const next = trackPassages(prior, tr);
+      const versions = prior.versions ?? [];
+      const sources = prior.sources ?? [];
+      return {
+        ...next,
+        readerQuestion: prior.readerQuestion || w.focus,
+        versions:
+          base && canRecord(base, versions.at(-1))
+            ? [...versions, snapshot(base, "기록으로 이어 쓰기 전")]
+            : versions,
+        sources:
+          w.proof && !sources.some((s) => s.url === w.url)
+            ? [
+                ...sources,
+                { url: w.url, title: w.source || w.url, note: w.quote },
+              ]
+            : sources,
+        writingHistory: [
+          ...(prior.writingHistory ?? []),
+          { time: now, work: w },
+        ],
+      };
+    });
+    const linked = state.current.topics?.map((t) =>
+      t.id === w.topic ? connectWeave(t, w, d, picked) : t,
+    );
+    const attached = linked?.find(
+      (t) => t.id === w.topic && t.plans.some((p) => p.draft === d.id),
+    );
+    update({
+      topics: linked,
+      weaves: state.current.weaves?.filter((x) => x.id !== w.id),
+      ...(attached ? { lastTopic: attached.id } : {}),
+    });
+    history.current = history.current.filter((r) => r.work !== w.id);
+    change({ view: "edit", id: d.id, topic: attached?.id });
+  }
+  const currentTopic = topics.find((x) => x.id === route.topic);
+  const writingPlan =
+    view === "edit" && id
+      ? currentTopic?.plans.find((p) => p.draft === id)
+      : undefined;
+  const topic =
+    currentTopic && writingPlan
+      ? { ...currentTopic, plan: writingPlan.id }
+      : currentTopic;
+  function changeTopic(topicId: string, edit: TopicChange) {
+    const prior = state.current.topics ?? [];
+    const before = prior.find((t) => t.id === topicId);
+    if (!before) return;
+    const next = { ...edit(before), at: Date.now() };
+    update(
+      { topics: prior.map((t) => (t.id === topicId ? next : t)) },
+      "주제 공부",
+    );
+  }
+  const task = useTopicAdvisor(changeTopic);
+  function enterTopic(t: Topic, create = false, draftId?: string) {
+    if (draftId)
+      changeTopic(t.id, (current) => {
+        const plan = current.plans.find((p) => p.draft === draftId);
+        return {
+          ...current,
+          plan: plan?.id ?? current.plan,
+          focus:
+            current.questions.find((q) => q.source === draftId)?.id ??
+            plan?.refs[0] ??
+            current.focus,
+        };
+      });
+    update(
+      {
+        lastTopic: t.id,
+        ...(create ? { topics: [t, ...(state.current.topics ?? [])] } : {}),
+      },
+      "주제 열기",
+    );
+    go("topic", { topic: t.id, stage: "study" });
+  }
+  const topicContext: TopicContext | undefined = topic
+    ? {
+        weave: () => {
+          const p =
+            topic.plans.find((x) => x.id === topic.plan) ?? topic.plans[0];
+          const target =
+            view === "edit"
+              ? savedDraft
+              : p?.draft &&
+                  (route.stage !== "study" || p.refs.includes(topic.focus))
+                ? drafts.find((d) => d.id === p.draft)
+                : undefined;
+          openWork(
+            target,
+            topic,
+            route.stage === "plan" || target ? p?.id : undefined,
+          );
+        },
+        t: topic,
+        stage: view === "edit" ? "write" : (route.stage ?? "study"),
+        drafts,
+        journal,
+        returnPlan: route.returnPlan,
+        open: workspace.edit,
+        task: (key, editorial = false) =>
+          task(
+            topic.id,
+            key,
+            editorial ||
+              key === topic.id ||
+              topic.plans.some((p) => p.id === key),
+          ),
+        change: (edit) => changeTopic(topic.id, edit),
+        nav: (stage, plan) => {
+          const t = state.current.topics?.find((x) => x.id === topic.id);
+          if (!t) return;
+          const p =
+            t.plans.find((x) => x.id === (plan ?? writingPlan?.id ?? t.plan)) ??
+            t.plans[0];
+          if (p && p.id !== t.plan)
+            changeTopic(t.id, (a) => ({ ...a, plan: p.id }));
+          if (stage === "write") {
+            let d = p && readyDraft(p, drafts);
+            if (
+              plan &&
+              p?.id === plan &&
+              !p.draft &&
+              p.title.trim() &&
+              p.refs.length
+            ) {
+              const now = Date.now();
+              d = {
+                id: uid(),
+                title: p.title,
+                body: "",
+                refs: [],
+                created: now,
+                time: now,
+              };
+              writeDraft(d);
+              const created = d.id;
+              changeTopic(t.id, (a) =>
+                patchArticle(a, p.id, { draft: created }),
+              );
+            }
+            if (d) {
+              go("edit", { topic: t.id, stage, id: d.id });
+              return;
+            }
+            stage = "plan";
+          }
+          go("topic", {
+            topic: t.id,
+            stage,
+            returnPlan:
+              stage === "study"
+                ? view === "edit"
+                  ? p?.id
+                  : route.returnPlan
+                : undefined,
+          });
+        },
+      }
+    : undefined;
+  const hubProps = {
+    weave: () => openWork(),
+    topics,
+    drafts,
+    journal,
+    enter: enterTopic,
+    start: (t: Topic) => {
+      const q = t.questions[0];
+      enterTopic(t, true);
+      askStudy(task(t.id, q.id), t, q, q.message ?? q.title);
+    },
+    all: () => go("topics"),
+  };
   const home = (
-    <Home {...workspace} show={(v) => go(v)} create={() => create()} />
+    <>
+      <TopicHome {...hubProps} />
+      {drafts.length > 0 && (
+        <Home
+          {...workspace}
+          positionRef={homePosition}
+          initialPosition={route.homePosition?.content}
+          show={(v, filter) => go(v, { filter })}
+          create={() => create()}
+          talk={talk}
+        />
+      )}
+    </>
   );
   const recall = (
     <>
@@ -1035,10 +1629,6 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
       </button>
       <ChevronRight className="crumb" />
       <b>{labels[view]}</b>
-      <SaveStatus status={status} />
-      {view === "edit" && active && (
-        <div className="panelSlot" ref={setPanelSlot} />
-      )}
     </>
   );
   const study = view === "notes" || view === "read" || view === "related";
@@ -1053,9 +1643,23 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
           >
             <StudioBrand />
           </button>
-          <button className="compose" onClick={() => create()}>
-            <Plus />새 글 쓰기
+          <button className="compose" onClick={() => go("topics")}>
+            <Plus />새 학습 주제
           </button>
+          {!topicContext && (
+            <button className="peerShortcut" onClick={() => create()}>
+              <PenLine />새 글 쓰기
+            </button>
+          )}
+          {!topicContext && (
+            <button
+              className="peerShortcut"
+              onClick={talk}
+              title="새 노트에서 동료와 대화"
+            >
+              <MessageSquareText />새 동료 대화
+            </button>
+          )}
           <label className="search">
             <Search />
             <input
@@ -1072,48 +1676,74 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
             />
             <kbd aria-hidden="true">Ctrl K</kbd>
           </label>
-          <nav>
-            <button
-              className={view === "home" ? "selected" : ""}
-              onClick={() => go("home")}
-            >
-              <SquareTerminal />홈
-            </button>
-            <Group
-              name="내 원고"
-              icon={<Files />}
-              count={drafts.length}
-              active={view === "drafts" || view === "edit"}
-              onClick={() => go("drafts")}
-            >
-              {drafts.slice(0, 4).map((d) => (
-                <button key={d.id} onClick={() => go("edit", { id: d.id })}>
-                  <span>{draftLabel(d)}</span>
-                </button>
-              ))}
-              <button onClick={() => create()}>
-                <Plus />새 원고
+          {topicContext ? (
+            <>
+              <button onClick={() => go("home")}>
+                <ArrowLeft />홈
               </button>
-            </Group>
-            <button
-              className={study ? "selected" : ""}
-              onClick={() => go("notes")}
-            >
-              <StudyKeywordIcon />
-              학습 키워드
-            </button>
-            <Group
-              name="혼자 복습"
-              icon={<SelfReviewIcon />}
-              active={
-                view === "recall" || view === "marks" || view === "history"
-              }
-              onClick={() => go("recall")}
-            >
-              <button onClick={() => go("history")}>공부 기록</button>
-              <button onClick={() => go("marks")}>저장한 질문</button>
-            </Group>
-          </nav>
+              <TopicSide ctx={topicContext} />
+            </>
+          ) : (
+            <nav>
+              <button
+                className={view === "home" ? "selected" : ""}
+                onClick={() => go("home")}
+              >
+                <SquareTerminal />홈
+              </button>
+              <button
+                className={view === "topics" ? "selected" : ""}
+                onClick={() => go("topics")}
+              >
+                <BookOpen />
+                학습 주제<small>{topics.length}</small>
+              </button>
+              <button
+                className={view === "weave" ? "selected" : ""}
+                onClick={() => openWork()}
+              >
+                <PenLine />
+                기록으로 쓰기
+                {journal.weaves?.length ? (
+                  <small>{journal.weaves.length}</small>
+                ) : null}
+              </button>
+              <Group
+                name="내 원고"
+                icon={<Files />}
+                count={drafts.length}
+                active={view === "drafts" || view === "edit"}
+                onClick={() => go("drafts")}
+              >
+                {drafts.slice(0, 4).map((d) => (
+                  <button key={d.id} onClick={() => go("edit", { id: d.id })}>
+                    <span>{draftLabel(d, journal.studies?.[d.id])}</span>
+                  </button>
+                ))}
+                <button onClick={() => create()}>
+                  <Plus />새 원고
+                </button>
+              </Group>
+              <button
+                className={study ? "selected" : ""}
+                onClick={() => go("notes")}
+              >
+                <StudyKeywordIcon />
+                학습 키워드
+              </button>
+              <Group
+                name="혼자 복습"
+                icon={<SelfReviewIcon />}
+                active={
+                  view === "recall" || view === "marks" || view === "history"
+                }
+                onClick={() => go("recall")}
+              >
+                <button onClick={() => go("history")}>공부 기록</button>
+                <button onClick={() => go("marks")}>저장한 질문</button>
+              </Group>
+            </nav>
+          )}
           <div className="railFoot">
             <button
               className={view === "growth" ? "selected" : ""}
@@ -1147,31 +1777,75 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         ) : (
           workspaceTools
         )}
+        {fails || error ? (
+          <button
+            className="statusTrigger"
+            popoverTarget="studio-errors"
+            title={fails ? "저장 실패 원인과 복구 방법" : error}
+          >
+            <span role="alert">
+              <SaveStatus
+                status={fails ? status : "오류 확인"}
+                warning={!fails}
+              />
+            </span>
+            <ChevronDown />
+          </button>
+        ) : (
+          !settings && <SaveStatus status={status} />
+        )}
+        {!settings &&
+          (view === "edit" && active ? (
+            <div className="panelSlot" ref={setPanelSlot} />
+          ) : (
+            <GuideButton
+              section={view === "topic" && route.stage === "reader" ? 1 : 0}
+              chapter={screenGuide(
+                view,
+                route.stage,
+                !!route.returnPlan,
+                topic?.plans.length ?? 0,
+              )}
+            />
+          ))}
       </WindowBar>
+      {(fails || error) && (
+        <div id="studio-errors" popover="auto" className="statusDetails">
+          {fails && (
+            <>
+              <strong>변경 사항을 저장하지 못했어요.</strong>
+              <p>{status.replace(/^저장 실패 · (Error: )?/, "")}</p>
+              <div className="actions">
+                <Button variant="primary" onClick={() => void queue.flush()}>
+                  재시도
+                </Button>
+                <Button variant="outline" onClick={recover}>
+                  복구 사본 저장 후 닫기
+                </Button>
+              </div>
+            </>
+          )}
+          {error && (
+            <div className="actions">
+              <p>{error}</p>
+              <Button
+                size="icon"
+                aria-label="오류 지우기"
+                onClick={() => setError("")}
+              >
+                <X />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       <div
         className={
-          view === "edit" && !settings ? "sheet writingSheet" : "sheet"
+          (view === "edit" || topicContext) && !settings
+            ? "sheet writingSheet"
+            : "sheet"
         }
       >
-        {fails && (
-          <div className="notice red" role="alert">
-            {status}
-            <Button variant="outline" onClick={() => void queue.flush()}>
-              재시도
-            </Button>
-            <Button variant="outline" onClick={recover}>
-              복구 사본 저장 후 닫기
-            </Button>
-          </div>
-        )}
-        {error && (
-          <div className="notice" role="alert">
-            {error}
-            <Button size="icon" aria-label="닫기" onClick={() => setError("")}>
-              <X />
-            </Button>
-          </div>
-        )}
         {settings && (
           <SettingsPanel
             page={settings}
@@ -1186,13 +1860,50 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
         <main
           ref={main}
           hidden={!!settings}
-          className={view === "edit" ? "editing" : ""}
+          className={
+            topicContext
+              ? "editing topicMain"
+              : view === "edit"
+                ? "editing"
+                : ""
+          }
         >
           <Suspense fallback={<p>열고 있습니다…</p>}>
             {view === "home" && home}
+            {view === "weave" && work && (
+              <WriteFromRecords
+                key={work.id}
+                w={work}
+                drafts={drafts}
+                journal={journal}
+                save={storeWork}
+                finish={finishWork}
+                select={(id) => go("weave", { work: id })}
+                fresh={() => openWork(undefined, undefined, undefined, true)}
+                discard={() => {
+                  update({
+                    weaves: state.current.weaves?.filter(
+                      (x) => x.id !== work.id,
+                    ),
+                  });
+                  history.current = history.current.filter(
+                    (r) => r.work !== work.id,
+                  );
+                  back();
+                }}
+              />
+            )}
+            {view === "topics" && <TopicHome {...hubProps} fresh />}
+            {topicContext && (
+              <TopicTabs ctx={topicContext} collapsed={closed} />
+            )}
+            {view === "topic" && topicContext && (
+              <TopicBody ctx={topicContext} />
+            )}
             {view === "growth" && (
               <Growth
                 {...workspace}
+                initialNote={filter}
                 versions={(id) => go("edit", { id, showVersions: true })}
               />
             )}
@@ -1215,11 +1926,46 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                 {draftList(drafts)}
               </section>
             )}
+            {view === "edit" && active && !topicContext && savedDraft && (
+              <div className="topicBridge">
+                <Button size="sm" onClick={() => openWork(savedDraft)}>
+                  <PenLine />
+                  기록으로 이어 쓰기
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const match = topics.find((t) =>
+                      t.plans.some((p) => p.draft === active.id),
+                    );
+                    if (match) enterTopic(match, false, active.id);
+                    else enterTopic(fromDraft(active, drafts, journal), true);
+                  }}
+                >
+                  <BookOpen />
+                  {topics.some((t) =>
+                    t.plans.some((p) => p.draft === active.id),
+                  )
+                    ? "연결된 학습 주제 열기"
+                    : "이 원고로 학습 주제 만들기"}
+                </Button>
+              </div>
+            )}
             {view === "edit" && active && (
               <Editor
-                key={id}
+                key={JSON.stringify([id, route.topic, route.desktopThread])}
+                revealChat={!!route.desktopThread}
+                reading={publicReading(active.id, topics, drafts)}
+                topic={topicContext}
                 panelSlot={panelSlot}
                 draft={active}
+                peerSetup={{
+                  auto: journal.peerAuto ?? false,
+                  remember: (peerAuto) => update({ peerAuto }),
+                  fresh: freshPeer,
+                  last: lastPeer,
+                  context: () => peerContext(active, drafts, journal, notes),
+                }}
                 request={currentRequest}
                 askAI={(question, inline, version) =>
                   void askAI(active, question, inline, version)
@@ -1227,7 +1973,7 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                 feedback={(question) =>
                   void askAI(active, question, undefined, undefined, true)
                 }
-                study={journal.studies?.[active.id] ?? initialStudy}
+                study={journal.studies?.[active.id] ?? blankStudy}
                 saveStudy={(patch) => saveStudy(active, patch)}
                 onFinish={() => go("home")}
                 stream={streams[currentRequest ?? ""]}
@@ -1237,7 +1983,19 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
                 workspace={workspace}
                 inquiry={route.inquiry}
                 showVersions={route.showVersions}
-                branch={(item, later) => branch(active, item, later)}
+                branch={(item, later) => {
+                  if (!topicContext) return branch(active, item, later);
+                  const q = question(
+                    item.question,
+                    topicContext.t.focus,
+                    item.reason,
+                  );
+                  topicContext.change((a) => ({
+                    ...addQuestion(a, q),
+                    focus: later ? a.focus : q.id,
+                  }));
+                  if (!later) topicContext.nav("study");
+                }}
                 update={writeDraft}
                 flush={() => queue.flush()}
                 onDelete={
@@ -1428,6 +2186,28 @@ export function App({ data }: { data: ReturnType<typeof initialize> }) {
               ))}
             {view === "search" && (
               <>
+                <section>
+                  <TopicList
+                    enter={enterTopic}
+                    topics={topics.filter((t) =>
+                      [
+                        t.title,
+                        ...t.questions.flatMap((q) => [
+                          q.title,
+                          q.note,
+                          ...(q.chat ?? []).flatMap((c) => [
+                            c.question,
+                            c.answer,
+                          ]),
+                        ]),
+                        ...t.plans.map((p) => p.title),
+                      ]
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(term),
+                    )}
+                  />
+                </section>
                 {!!texts.length && (
                   <section>
                     <Head title={"내 원고 · " + texts.length} />

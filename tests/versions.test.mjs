@@ -40,6 +40,33 @@ test("feedback shares only current title and body, keeping private versions loca
   assert.equal(first.manuscript.body, draft.body);
 });
 
+test("feedback attaches only visible Studio pictures in first appearance order", () => {
+  const file = (key) => "studio-" + key.repeat(64) + ".png";
+  const image = (key) => "![그림](/assets/" + file(key) + ")";
+  const examples = [
+    "`" + image("c") + "`",
+    "~~~md\n" + image("d") + "\n~~~",
+    "\\" + image("e"),
+    "![외부](https://example.org/assets/" + file("f") + ")",
+    "![다른 폴더](/assets/../" + file("f") + ")",
+    "[링크](/assets/" + file("f") + ")",
+  ].join("\n\n");
+  const body = [image("b"), examples, image("a"), image("b")].join("\n\n");
+  const saved = [snapshot({ ...draft, body: image("c") }, "개인 메모")];
+  const request = feedbackRequest({ ...draft, body, cover: file("d") }, saved);
+  assert.deepEqual(request.manuscript, {
+    title: draft.title,
+    body,
+    id: draft.id,
+    images: [file("b"), file("a")],
+  });
+  assert.equal(request.versions.at(-1).body, body);
+  assert.deepEqual(feedbackRequest({ ...draft, body: examples }).manuscript, {
+    title: draft.title,
+    body: examples,
+  });
+});
+
 test("feedback never silently truncates the manuscript", () => {
   assert.equal(feedbackRequest({ title: "글", body: " " }), undefined);
   const body = "글".repeat(feedbackLimit - 2);
